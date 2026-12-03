@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useChangelog } from '@/hooks/useChangelog'
 import { FilterBar } from '@/components/changelog/FilterBar'
 import { formatDate } from '@/lib/format'
+import { getChangelogDeleteConfirmation } from '@/lib/changelog-delete'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
@@ -59,6 +60,7 @@ export default function NeuigkeitenPage() {
   const [editBeschreibung, setEditBeschreibung] = useState('')
   const [editKategorie, setEditKategorie] = useState<Kategorie>('neu')
   const [deleteId, setDeleteId] = useState<string | null>(null)
+  const deleteConfirmation = getChangelogDeleteConfirmation(entries.find(entry => entry.id === deleteId))
 
   // Filter state: default to show all categories
   const [selectedCategories, setSelectedCategories] = useState<Set<Kategorie>>(() => {
@@ -346,7 +348,8 @@ export default function NeuigkeitenPage() {
         <ConfirmDialog
           open
           title="Eintrag löschen"
-          description="Soll dieser Eintrag wirklich gelöscht werden?"
+          description={deleteConfirmation.description}
+          confirmLabel={deleteConfirmation.confirmLabel}
           onConfirm={() => {
             deleteEntry.mutate(deleteId, { onSuccess: () => toast.success('Eintrag gelöscht') })
             setDeleteId(null)

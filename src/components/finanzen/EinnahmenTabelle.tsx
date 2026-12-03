@@ -3,6 +3,7 @@ import { useBeitraege } from '@/hooks/useBeitraege'
 import { useGastsessions } from '@/hooks/useGastsessions'
 import { FAHRER_LABELS, type AlleFahrer } from '@/lib/fahrer'
 import { formatCurrency, formatDate } from '@/lib/format'
+import { isMonatsbeitrag } from '@/lib/beitraege'
 import { cn } from '@/lib/utils'
 import { ArrowUpDown, ArrowUp, ArrowDown, Loader2, ChevronLeft, ChevronRight, Filter } from 'lucide-react'
 
@@ -46,9 +47,8 @@ export function EinnahmenTabelle() {
   const rows = useMemo(() => {
     const result: EinnahmeRow[] = []
 
-    const standardBetrag = jahr <= 2023 ? 300 : 400
     for (const b of beitraege) {
-      const isExtraordinary = Number(b.betrag) !== standardBetrag || !b.monat.endsWith('-01')
+      const isExtraordinary = !isMonatsbeitrag(b)
       result.push({
         id: `b-${b.id}`,
         datum: b.monat,

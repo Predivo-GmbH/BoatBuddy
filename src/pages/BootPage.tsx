@@ -560,7 +560,9 @@ function WartungTab() {
           Anstehende Wartung ({pendingTasks.length})
         </h3>
         {pendingTasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-4 text-center">Alle Aufgaben erledigt</p>
+          <p className="text-sm text-muted-foreground py-4 text-center">
+            {wartungen.length === 0 ? 'Noch keine Wartung erfasst' : 'Alle Aufgaben erledigt'}
+          </p>
         ) : (
           <div className="space-y-2">
             {pendingTasks.map((w) => {

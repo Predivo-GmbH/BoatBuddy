@@ -155,4 +155,6 @@ export interface ChangelogEntry {
   beschreibung: string | null
   kategorie: string
   erstellt_am: string
+  quelle_typ: string | null
+  quelle_id: string | null
 }
