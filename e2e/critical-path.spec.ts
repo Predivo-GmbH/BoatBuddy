@@ -157,7 +157,7 @@ test.describe('Boot & Eigentümer', () => {
   test('Wartung tab shows empty state or tasks', async ({ page }) => {
     await page.getByRole('tab', { name: 'Wartung' }).click()
     // Wartung starts empty — should show empty state or any user-added tasks
-    await expect(page.getByText(/Alle Aufgaben erledigt|Neue Aufgabe/i).first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText(/Noch keine Wartung erfasst|Alle Aufgaben erledigt|Anstehende Wartung/i).first()).toBeVisible({ timeout: 10_000 })
   })
 
   test('Gentleman-Rules tab shows real rules from Excel', async ({ page }) => {
@@ -375,7 +375,7 @@ test.describe('Finanzen — extended', () => {
     await expect(page.getByText('Dez').first()).toBeVisible()
     // Outstanding badge
     await expect(
-      page.getByText('ausstehend').or(page.getByText('Alles bezahlt')).first()
+      page.getByText(/\d+ ausstehend|Alles bezahlt|Noch keine Beiträge fällig/).first()
     ).toBeVisible()
   })
 })
@@ -695,7 +695,7 @@ test.describe('Boot & Eigentumer — extended', () => {
     await page.getByRole('tab', { name: 'Wartung' }).click()
     // Check for the pending tasks section
     await expect(
-      page.getByText(/Anstehende Wartung/).or(page.getByText('Alle Aufgaben erledigt')).first()
+      page.getByText(/Anstehende Wartung|Noch keine Wartung erfasst|Alle Aufgaben erledigt/).first()
     ).toBeVisible({ timeout: 10_000 })
   })
 
@@ -703,7 +703,7 @@ test.describe('Boot & Eigentumer — extended', () => {
     await page.getByRole('tab', { name: 'Wartung' }).click()
     // Overdue warning or normal state — both are valid
     await expect(
-      page.getByText(/überfällige/).or(page.getByText(/Anstehende Wartung/)).or(page.getByText('Alle Aufgaben erledigt')).first()
+      page.getByText(/überfällige|Anstehende Wartung|Noch keine Wartung erfasst|Alle Aufgaben erledigt/).first()
     ).toBeVisible({ timeout: 10_000 })
   })
 

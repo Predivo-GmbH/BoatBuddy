@@ -1,6 +1,6 @@
 # Feature Registry -- BoatBuddy
 
-**Last updated:** 2026-11-08
+**Last updated:** 2026-12-03
 **Codebase path:** `C:\Business\Internal Projects\BoatBuddy`
 **Supabase URL:** `https://xzythvxmuxmczuiophwp.supabase.co`
 
@@ -35,7 +35,9 @@
 | FIN-008 | Finanzen Ausgaben tab: AusgabeFormDialog (create new expense) | `critical-path.spec.ts:"Ausgaben tab Neue Ausgabe dialog has expected fields"` | COVERED |
 | FIN-009 | Finanzen Ausgaben tab: InvoiceUpload (drag-and-drop AI extraction) | `critical-path.spec.ts:"Ausgaben tab shows invoice upload zone"` | COVERED |
 | FIN-010 | Finanzen Ausgaben tab: Sortable columns (datum, betrag, kategorie) | `critical-path.spec.ts:"Ausgaben tab columns are sortable"` | COVERED |
-| FIN-011 | Finanzen Beitrage tab: BeitraegeGrid with year nav and payment toggle | `critical-path.spec.ts:"Beitrage tab shows grid with year navigation"` | COVERED |
+| FIN-011 | Finanzen Einnahmen: year navigation, payment toggle and monthly/special/total breakdown; grid and income table share classification (special subtotal hidden at zero) | `critical-path.spec.ts:"Beitrage tab shows grid with year navigation"`; unit: `src/components/__tests__/beitraege.test.tsx`, `src/lib/__tests__/beitraege.test.ts` | COVERED |
+| FIN-012 | Finanzen Einnahmen: visible membership start from FAHRER_START (Jan: Dabei seit Juli 2026) in years with pre-start months; disabled cells retain dash and accessible label | Unit: `src/components/__tests__/beitraege.test.tsx` | UNIT COVERED |
+| FIN-013 | Finanzen Einnahmen: liable missing monthly contributions are outstanding from the 1st; future years show Noch keine Beiträge fällig | Unit: `src/lib/__tests__/beitraege.test.ts`, `src/components/__tests__/beitraege.test.tsx` | UNIT COVERED |
 | KAL-001 | Calendar month navigation (prev/next/today) | `critical-path.spec.ts:"shows month navigation and calendar grid"` | COVERED |
 | KAL-002 | Calendar month changes on navigation | `critical-path.spec.ts:"month navigation changes displayed month"` | COVERED |
 | KAL-003 | Calendar grid with weekday headers and day cells | `critical-path.spec.ts:"calendar grid shows weekday headers"` | COVERED |
@@ -65,7 +67,7 @@
 | BOOT-005 | Abrechnung tab: Bewertung & Austrittsregeln config (Marktwert, Kundigungsfrist, Beitrag) | `critical-path.spec.ts:"Abrechnung tab shows config values"` | COVERED |
 | BOOT-006 | Abrechnung tab: Austrittssimulation (payout per owner) | `critical-path.spec.ts:"Abrechnung tab shows exit simulation"` | COVERED |
 | BOOT-007 | Abrechnung tab: Boot-Info summary (model, date, hours) | `critical-path.spec.ts:"Abrechnung tab shows boot info"` | COVERED |
-| BOOT-008 | Wartung tab shows empty state or tasks | `critical-path.spec.ts:"Wartung tab shows empty state or tasks"` | COVERED |
+| BOOT-008 | Wartung: Noch keine Wartung erfasst for an empty list; Alle Aufgaben erledigt only when recorded tasks exist and all are complete | `critical-path.spec.ts:"Wartung tab shows empty state or tasks"`; unit: `src/components/__tests__/maintenance.test.tsx` | COVERED |
 | BOOT-009 | Wartung tab: add new maintenance task form | `critical-path.spec.ts:"Wartung tab has Neue Aufgabe button"` | COVERED |
 | BOOT-010 | Wartung tab: toggle task completion and delete | `critical-path.spec.ts:"Wartung tab tasks have toggle and delete"` | COVERED |
 | BOOT-011 | Wartung tab: overdue warning banner | `critical-path.spec.ts:"Wartung tab shows overdue warning if applicable"` | COVERED |
@@ -85,13 +87,14 @@
 | NEWS-001 | Neuigkeiten page shows changelog timeline grouped by month | — | NOT COVERED |
 | NEWS-002 | Neuigkeiten page: add new entry form (titel, beschreibung, kategorie, datum) | — | NOT COVERED |
 | NEWS-003 | Neuigkeiten page: inline edit entries | — | NOT COVERED |
-| NEWS-004 | Neuigkeiten page: delete entries with confirm dialog | — | NOT COVERED |
+| NEWS-004 | Neuigkeiten: source-specific delete consequences/buttons for trip, expense, reservation and reimbursement, with existing entry date/title; generic confirmation for missing/unknown sources | Unit: `src/components/__tests__/news-delete.test.tsx` (E2E pending) | UNIT COVERED |
 | NEWS-005 | Dashboard NeuigkeitenCard shows 3 most recent entries | — | NOT COVERED |
 | NEWS-006 | Sidebar + bottom nav show Neuigkeiten link | — | NOT COVERED |
 
 ## Summary
 
-- **Total features:** 80
+- **Total features:** 82
 - **Covered by E2E:** 74
-- **Not covered:** 6 (NEWS-001 through NEWS-006)
-- **Coverage:** 92%
+- **Unit only:** 3 (FIN-012, FIN-013, NEWS-004)
+- **Not covered:** 5 (NEWS-001 through NEWS-003, NEWS-005, NEWS-006)
+- **E2E coverage:** 90% (74/82); small-fix E2E assertions updated, suites not run on 2026-12-03 per Roger
