@@ -73,7 +73,7 @@ test.describe('Dashboard', () => {
   test('shows quick action buttons', async ({ page }) => {
     await expect(page.getByText('Neue Ausgabe').first()).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText('Reservierung', { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('Gastsession', { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Gastsession Gastzahlung erfassen' })).toHaveAttribute('href', '/gastsessions')
   })
 })
 
@@ -369,9 +369,14 @@ test.describe('Finanzen — extended', () => {
     await expect(page.getByLabel('Nächstes Jahr').first()).toBeVisible()
     // Current year displayed
     const currentYear = new Date().getFullYear().toString()
-    await expect(page.getByText(currentYear).first()).toBeVisible()
+    await expect(page.getByText(currentYear, { exact: true })).toHaveCount(2)
+    await page.getByLabel('Vorjahr', { exact: true }).first().click()
+    await expect(page.getByText(String(Number(currentYear) - 1), { exact: true })).toHaveCount(2)
+    await page.getByLabel('Nächstes Jahr', { exact: true }).last().click()
+    await expect(page.getByText(currentYear, { exact: true })).toHaveCount(2)
     // Grid with month headers
     await expect(page.getByText('Jan').first()).toBeVisible()
+    await expect(page.getByText('Mär', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('Dez').first()).toBeVisible()
     // Outstanding badge
     await expect(

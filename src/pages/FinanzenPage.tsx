@@ -29,6 +29,7 @@ type Tab = typeof TABS[number]
 export default function FinanzenPage() {
   useDocumentTitle('Finanzen')
   const [tab, setTab] = useState<Tab>('Übersicht')
+  const [einnahmenJahr, setEinnahmenJahr] = useState(() => new Date().getFullYear())
   const [draftAusgabe, setDraftAusgabe] = useState<ReceiptDraft | null>(null)
   const [phoneUploadOpen, setPhoneUploadOpen] = useState(false)
   const cameraInputRef = useRef<HTMLInputElement>(null)
@@ -153,7 +154,7 @@ export default function FinanzenPage() {
                 <DollarSign className="h-4 w-4" />
                 Ausgaben {currentYear}
               </div>
-              <p className="mt-3 text-2xl sm:text-3xl font-bold tabular-nums text-foreground">
+              <p className="mt-3 text-2xl sm:text-3xl font-bold tabular-nums text-foreground whitespace-nowrap">
                 {formatCurrency(ausgabenYear.total)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -165,7 +166,7 @@ export default function FinanzenPage() {
                 <Wallet className="h-4 w-4" />
                 Einnahmen {currentYear}
               </div>
-              <p className="mt-3 text-2xl sm:text-3xl font-bold tabular-nums text-foreground">
+              <p className="mt-3 text-2xl sm:text-3xl font-bold tabular-nums text-foreground whitespace-nowrap">
                 {formatCurrency(einnahmenYear.total)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -230,13 +231,13 @@ export default function FinanzenPage() {
       {tab === 'Einnahmen' && (
         <div className="section-fade-in space-y-6">
           <div className="card-premium p-5">
-            <BeitraegeGrid />
+            <BeitraegeGrid jahr={einnahmenJahr} onJahrChange={setEinnahmenJahr} />
           </div>
           <div className="card-premium p-5">
             <h3 className="mb-4 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
               Alle Einnahmen aufs Konto
             </h3>
-            <EinnahmenTabelle />
+            <EinnahmenTabelle jahr={einnahmenJahr} onJahrChange={setEinnahmenJahr} />
           </div>
         </div>
       )}
