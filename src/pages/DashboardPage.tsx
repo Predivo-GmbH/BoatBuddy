@@ -236,6 +236,7 @@ export default function DashboardPage() {
           <StatCard
             label={`Ausgaben ${currentYear}`}
             value={formatCurrency(seasonTotalExpenses)}
+            valueClassName="whitespace-nowrap text-lg sm:text-2xl"
             subtitle={`${seasonAusgaben.length} Posten`}
             icon={DollarSign}
             gradient="red"
@@ -245,6 +246,7 @@ export default function DashboardPage() {
           <StatCard
             label="Bootkonto"
             value={kontoData ? formatCurrency(kontoData.saldo) : '--'}
+            valueClassName="whitespace-nowrap text-lg sm:text-2xl"
             subtitle="Berechnet aus Beiträgen & Ausgaben"
             icon={Wallet}
             gradient="green"
@@ -254,7 +256,7 @@ export default function DashboardPage() {
           <StatCard
             label={`Gast-Sessions ${currentYear}`}
             value={String(seasonSessions.length)}
-            subtitle={`${formatCurrency(seasonSessionsTotal)} Einnahmen`}
+            subtitle={<><span className="whitespace-nowrap">{formatCurrency(seasonSessionsTotal)}</span> Einnahmen</>}
             icon={Users}
             gradient="blue"
           />
@@ -321,7 +323,7 @@ export default function DashboardPage() {
           </div>
           <div>
             <p className="text-sm font-semibold text-foreground">Gastsession</p>
-            <p className="text-[11px] text-muted-foreground">Session buchen</p>
+            <p className="text-[11px] text-muted-foreground">Gastzahlung erfassen</p>
           </div>
         </Link>
       </div>
@@ -450,7 +452,7 @@ export default function DashboardPage() {
               <DollarSign className="h-4 w-4 text-red-400" />
               <span className="text-xs font-medium text-muted-foreground">Ausgaben</span>
             </div>
-            <p className="text-lg font-bold tabular-nums text-foreground">
+            <p className="text-lg font-bold tabular-nums text-foreground whitespace-nowrap">
               {formatCurrency(seasonTotalExpenses)}
             </p>
             <p className="text-[11px] text-muted-foreground mt-0.5">
@@ -467,7 +469,7 @@ export default function DashboardPage() {
               {seasonSessions.length}
             </p>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              {formatCurrency(seasonSessionsTotal)} Einnahmen
+              <span className="whitespace-nowrap">{formatCurrency(seasonSessionsTotal)}</span> Einnahmen
             </p>
           </Link>
 
@@ -489,7 +491,7 @@ export default function DashboardPage() {
               <Fuel className="h-4 w-4 text-emerald-400" />
               <span className="text-xs font-medium text-muted-foreground">Treibstoff</span>
             </div>
-            <p className="text-lg font-bold tabular-nums text-foreground">
+            <p className="text-lg font-bold tabular-nums text-foreground whitespace-nowrap">
               {formatCurrency(seasonFuelCost)}
             </p>
             <p className="text-[11px] text-muted-foreground mt-0.5">

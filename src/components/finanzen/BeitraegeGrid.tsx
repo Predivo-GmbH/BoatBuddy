@@ -9,12 +9,16 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 
 const MONATE = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mai', 'Jun',
+  'Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun',
   'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez',
 ]
 
-export function BeitraegeGrid() {
-  const [jahr, setJahr] = useState(new Date().getFullYear())
+interface BeitraegeGridProps {
+  jahr: number
+  onJahrChange: (jahr: number) => void
+}
+
+export function BeitraegeGrid({ jahr, onJahrChange }: BeitraegeGridProps) {
   const { beitraege, isLoading, createBeitrag, deleteBeitrag } = useBeitraege(jahr)
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; label: string } | null>(null)
   const monatsbeitraege = beitraege.filter(isMonatsbeitrag)
@@ -69,7 +73,7 @@ export function BeitraegeGrid() {
       {/* Year selector + outstanding badge */}
       <div className="flex items-center gap-3">
         <button
-          onClick={() => setJahr(j => j - 1)}
+          onClick={() => onJahrChange(jahr - 1)}
           className="min-h-[44px] min-w-[44px] rounded-lg p-2 transition-colors hover:bg-muted flex items-center justify-center"
           aria-label="Vorjahr"
         >
@@ -77,7 +81,7 @@ export function BeitraegeGrid() {
         </button>
         <span className="min-w-[4rem] text-center text-lg font-semibold tabular-nums">{jahr}</span>
         <button
-          onClick={() => setJahr(j => j + 1)}
+          onClick={() => onJahrChange(jahr + 1)}
           className="min-h-[44px] min-w-[44px] rounded-lg p-2 transition-colors hover:bg-muted flex items-center justify-center"
           aria-label="Nächstes Jahr"
         >

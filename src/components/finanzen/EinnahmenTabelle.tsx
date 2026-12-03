@@ -33,9 +33,12 @@ const TYP_COLORS: Record<EinnahmeTyp, string> = {
 type SortKey = 'datum' | 'betrag' | 'typ'
 type SortDir = 'asc' | 'desc'
 
-export function EinnahmenTabelle() {
-  const currentYear = new Date().getFullYear()
-  const [jahr, setJahr] = useState(currentYear)
+interface EinnahmenTabelleProps {
+  jahr: number
+  onJahrChange: (jahr: number) => void
+}
+
+export function EinnahmenTabelle({ jahr, onJahrChange }: EinnahmenTabelleProps) {
   const { beitraege, isLoading: bLoading } = useBeitraege(jahr)
   const { sessions, isLoading: gLoading } = useGastsessions()
   const [sortKey, setSortKey] = useState<SortKey>('datum')
@@ -128,7 +131,7 @@ export function EinnahmenTabelle() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setJahr(j => j - 1)}
+            onClick={() => onJahrChange(jahr - 1)}
             className="min-h-[44px] min-w-[44px] rounded-lg p-2 transition-colors hover:bg-muted flex items-center justify-center"
             aria-label="Vorjahr"
           >
@@ -136,7 +139,7 @@ export function EinnahmenTabelle() {
           </button>
           <span className="min-w-[4rem] text-center text-lg font-semibold tabular-nums">{jahr}</span>
           <button
-            onClick={() => setJahr(j => j + 1)}
+            onClick={() => onJahrChange(jahr + 1)}
             className="min-h-[44px] min-w-[44px] rounded-lg p-2 transition-colors hover:bg-muted flex items-center justify-center"
             aria-label="Nächstes Jahr"
           >

@@ -8,7 +8,7 @@ import { useGastsessions } from '@/hooks/useGastsessions'
 import { formatCurrency } from '@/lib/format'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
-const MONATE = ['Jan', 'Feb', 'Mar', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
 
 export function MonatsdiagrammChart() {
   const { ausgaben } = useAusgaben()

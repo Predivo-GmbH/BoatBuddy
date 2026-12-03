@@ -30,6 +30,23 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('news deletion confirmation', () => {
+  it('offers visible 44 px edit and delete controls on phones, with desktop hover reveal', () => {
+    mocks.entries = [entry(null, null)]
+    render(<NeuigkeitenPage />)
+    const edit = screen.getByRole('button', { name: 'Eintrag bearbeiten' })
+    const remove = screen.getByRole('button', { name: 'Eintrag löschen' })
+    for (const button of [edit, remove]) {
+      expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+      expect(button.parentElement).toHaveClass('opacity-100', 'md:opacity-0', 'md:group-hover:opacity-100', 'md:focus-within:opacity-100')
+      expect(button.parentElement).not.toHaveClass('opacity-0')
+    }
+    fireEvent.click(edit)
+    expect(screen.getByDisplayValue(mocks.entries[0].titel)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eintrag löschen' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
   it.each([
     ['nutzungslog', 'Damit wird auch die zugehörige Fahrt aus dem Nutzungslog gelöscht.', 'Eintrag und Fahrt löschen'],
     ['ausgabe', 'Damit wird auch die zugehörige Ausgabe gelöscht.', 'Eintrag und Ausgabe löschen'],

@@ -10,6 +10,7 @@ import { useBootStats } from '@/hooks/useBootStats'
 import { useTabKeyboard } from '@/hooks/useTabKeyboard'
 import { FAHRER_LABELS, FAHRER_FARBEN, FAHRER_TEXT_FARBEN, type AlleFahrer } from '@/lib/fahrer'
 import { formatCurrency, formatDate } from '@/lib/format'
+import { isValidAnteile } from '@/lib/eigentuemer'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
@@ -107,6 +108,8 @@ function EigentuemerTab() {
   const bootWert = Number(abrechnungConfig?.boot_marktwert ?? 55000)
   const [editing, setEditing] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, { anteil: string; datum: string }>>({})
+  const draftAnteile = eigentuemer.map(e => parseFloat(drafts[e.id]?.anteil ?? ''))
+  const validAnteile = isValidAnteile(draftAnteile)
 
   const startEditing = () => {
     const d: Record<string, { anteil: string; datum: string }> = {}
@@ -118,26 +121,17 @@ function EigentuemerTab() {
   }
 
   const saveAll = async () => {
-    for (const e of eigentuemer) {
-      const draft = drafts[e.id]
-      if (!draft) continue
-      const anteil = parseFloat(draft.anteil)
-      if (isNaN(anteil) || anteil < 0 || anteil > 100) {
-        toast.error(`Ungültiger Anteil für ${FAHRER_LABELS[e.fahrer as AlleFahrer] ?? e.fahrer}`)
-        return
-      }
-    }
+    if (!validAnteile || updateEigentuemer.isPending) return
 
     try {
-      for (const e of eigentuemer) {
+      await updateEigentuemer.mutateAsync(eigentuemer.map(e => {
         const draft = drafts[e.id]
-        if (!draft) continue
-        await updateEigentuemer.mutateAsync({
+        return {
           id: e.id,
           anteil_prozent: parseFloat(draft.anteil),
           einstieg_datum: draft.datum || null,
-        })
-      }
+        }
+      }))
       toast.success('Anteile gespeichert')
       setEditing(false)
     } catch {
@@ -146,7 +140,9 @@ function EigentuemerTab() {
     }
   }
 
-  const totalPct = eigentuemer.reduce((s, e) => s + Number(e.anteil_prozent), 0)
+  const anteile = editing ? draftAnteile : eigentuemer.map(e => Number(e.anteil_prozent))
+  const totalPct = anteile.reduce((sum, anteil) => sum + (Number.isFinite(anteil) ? anteil : 0), 0)
+  const validTotal = isValidAnteile(anteile)
 
   if (isLoading) {
     return (
@@ -167,7 +163,7 @@ function EigentuemerTab() {
           {editing ? (
             <button
               onClick={saveAll}
-              disabled={updateEigentuemer.isPending}
+              disabled={updateEigentuemer.isPending || !validAnteile}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-foreground shadow-sm hover:bg-accent/90 disabled:opacity-50"
             >
               {updateEigentuemer.isPending ? (
@@ -252,18 +248,19 @@ function EigentuemerTab() {
         <div
           className={cn(
             'flex items-center gap-2 rounded-lg px-3 py-2 text-sm',
-            Math.abs(totalPct - 100) < 0.1
+            validTotal
               ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
               : 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
           )}
         >
-          {Math.abs(totalPct - 100) < 0.1 ? (
+          {validTotal ? (
             <CheckCircle2 className="h-4 w-4" />
           ) : (
             <AlertTriangle className="h-4 w-4" />
           )}
-          Total: {totalPct.toFixed(2)}%
-          {Math.abs(totalPct - 100) >= 0.1 && ' (sollte 100% sein)'}
+          {validTotal
+            ? `Total: ${totalPct.toFixed(2)}%`
+            : `Die Anteile müssen zusammen 100 % ergeben (aktuell ${totalPct.toFixed(2)} %).`}
         </div>
       </div>
     </div>
@@ -289,12 +286,15 @@ function AbrechnungTab() {
   }
 
   const save = () => {
+    const nextMarktwert = parseFloat(marktwert) || 0
     updateConfig.mutate(
       {
-        boot_marktwert: parseFloat(marktwert) || 0,
+        boot_marktwert: nextMarktwert,
         kuendigungsfrist_monate: parseInt(kuendigung) || 6,
         beitrag_pro_monat: parseFloat(beitrag) || 400,
-        bewertung_datum: new Date().toISOString().slice(0, 10),
+        ...(nextMarktwert !== Number(config?.boot_marktwert)
+          ? { bewertung_datum: new Date().toISOString().slice(0, 10) }
+          : {}),
       },
       {
         onSuccess: () => {

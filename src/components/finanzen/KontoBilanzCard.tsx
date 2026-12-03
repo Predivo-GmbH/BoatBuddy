@@ -25,7 +25,7 @@ export function KontoBilanzCard() {
       ) : (
         <>
           <p className={cn(
-            'mt-3 text-2xl sm:text-3xl font-bold tabular-nums',
+            'mt-3 text-2xl sm:text-3xl font-bold tabular-nums whitespace-nowrap',
             isPositive ? 'text-success' : 'text-destructive'
           )}>
             {formatCurrency(saldo)}

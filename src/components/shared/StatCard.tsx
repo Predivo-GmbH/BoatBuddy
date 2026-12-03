@@ -1,17 +1,19 @@
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 interface StatCardProps {
   label: string
   value: string
-  subtitle?: string
+  subtitle?: ReactNode
+  valueClassName?: string
   icon: LucideIcon
   accentColor?: string
   gradient?: 'green' | 'red' | 'blue' | 'amber' | 'none'
   className?: string
 }
 
-export function StatCard({ label, value, subtitle, icon: Icon, accentColor, gradient, className }: StatCardProps) {
+export function StatCard({ label, value, subtitle, valueClassName, icon: Icon, accentColor, gradient, className }: StatCardProps) {
   const gradientClass = gradient && gradient !== 'none'
     ? `card-gradient-${gradient}`
     : ''
@@ -29,7 +31,7 @@ export function StatCard({ label, value, subtitle, icon: Icon, accentColor, grad
           <Icon className="h-4 w-4 text-accent" />
         </div>
       </div>
-      <p className="mt-2 text-xl sm:text-2xl font-bold tabular-nums text-foreground break-words">{value}</p>
+      <p className={cn('mt-2 text-xl sm:text-2xl font-bold tabular-nums text-foreground break-words', valueClassName)}>{value}</p>
       {subtitle && (
         <p className="mt-0.5 text-[11px] sm:text-xs text-muted-foreground">{subtitle}</p>
       )}

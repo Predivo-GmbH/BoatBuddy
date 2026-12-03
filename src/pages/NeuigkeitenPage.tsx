@@ -314,7 +314,7 @@ export default function NeuigkeitenPage() {
                                     <p className="text-sm text-muted-foreground mt-1 leading-relaxed">{entry.beschreibung}</p>
                                   )}
                                 </div>
-                                <div className="flex gap-0.5 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <div className="flex gap-0.5 flex-shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
                                   <button
                                     onClick={() => startEdit(entry)}
                                     className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground"

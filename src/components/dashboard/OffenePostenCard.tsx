@@ -101,7 +101,7 @@ export function OffenePostenCard() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-sm font-semibold tabular-nums text-foreground">
+              <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap">
                 {formatCurrency(a.betrag)}
               </span>
               <button
@@ -143,7 +143,7 @@ export function OffenePostenCard() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-sm font-semibold tabular-nums text-foreground">
+              <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap">
                 {formatCurrency(s.betrag)}
               </span>
               <button

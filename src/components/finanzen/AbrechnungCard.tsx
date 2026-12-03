@@ -66,7 +66,7 @@ export function AbrechnungCard() {
     return (
       <div className="card-premium card-glow p-5">
         <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Offene Abrechnungen</h3>
-        <p className="text-sm text-muted-foreground">Keine offenen Posten — alles ausgeglichen.</p>
+        <p className="text-sm text-muted-foreground">Keine offenen Rückerstattungen und keine offenen Gast-Einzahlungen.</p>
       </div>
     )
   }
@@ -92,7 +92,7 @@ export function AbrechnungCard() {
                     <span className="text-muted-foreground">Bootkonto</span>
                     <ArrowRight className="h-3 w-3 text-muted-foreground" />
                     <span className="font-medium">{FAHRER_LABELS[f]}</span>
-                    <span className={cn('ml-auto font-semibold tabular-nums text-amber-600')}>
+                    <span className={cn('ml-auto font-semibold tabular-nums text-amber-600 whitespace-nowrap')}>
                       {formatCurrency(b.offeneErstattungen)}
                     </span>
                     <span className="text-muted-foreground">offen</span>
@@ -103,7 +103,7 @@ export function AbrechnungCard() {
                     <span className="font-medium">{FAHRER_LABELS[f]}</span>
                     <ArrowRight className="h-3 w-3 text-muted-foreground" />
                     <span className="text-muted-foreground">Bootkonto</span>
-                    <span className={cn('ml-auto font-semibold tabular-nums text-amber-600')}>
+                    <span className={cn('ml-auto font-semibold tabular-nums text-amber-600 whitespace-nowrap')}>
                       {formatCurrency(b.offeneEinzahlungen)}
                     </span>
                     <span className="text-muted-foreground">offen</span>
