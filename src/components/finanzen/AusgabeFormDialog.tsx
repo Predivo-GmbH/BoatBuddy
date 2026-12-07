@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { useAusgaben } from '@/hooks/useAusgaben'
 import { FAHRER, FAHRER_LABELS, KATEGORIEN, KATEGORIE_LABELS, type Kategorie } from '@/lib/fahrer'
 import { todayISO } from '@/lib/format'
-import { Plus, X, Upload, Camera, FileCheck } from 'lucide-react'
+import { Plus, X, Upload, Camera, FileCheck, FileText } from 'lucide-react'
+import { openBeleg } from '@/lib/openBeleg'
 import { toast } from 'sonner'
 import { uploadReceipt, extractFromStorage, removeReceipt, validateReceiptFile, type ExtractedInvoice } from '@/lib/extractInvoice'
 import { showServerError } from '@/lib/show-server-error'
@@ -298,6 +299,15 @@ export function AusgabeFormDialog({ editAusgabe, onClose, autoOpen, forcePayerSe
               </div>
 
               <div className="space-y-4">
+                {editAusgabe?.dokument_pfad && (
+                  <button
+                    type="button"
+                    onClick={() => { void openBeleg(editAusgabe.dokument_pfad!) }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg text-sm font-medium text-accent underline-offset-4 hover:underline"
+                  >
+                    <FileText className="h-4 w-4" /> Beleg öffnen
+                  </button>
+                )}
                 {!isEdit && (
                   <div className="rounded-lg border border-dashed border-border bg-muted/30 p-3">
                     <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={handleFilePick} className="hidden" aria-label="Beleg hochladen" />

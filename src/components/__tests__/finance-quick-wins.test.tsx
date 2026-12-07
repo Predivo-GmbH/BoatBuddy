@@ -9,12 +9,13 @@ import { AbrechnungCard } from '@/components/finanzen/AbrechnungCard'
 import { formatCurrency } from '@/lib/format'
 import type { Ausgabe, Beitrag, Gastsession } from '@/types'
 
-const mocks = vi.hoisted(() => ({ ausgaben: [] as Ausgabe[], beitraege: [] as Beitrag[], sessions: [] as Gastsession[] }))
+const mocks = vi.hoisted(() => ({ ausgaben: [] as Ausgabe[], beitraege: [] as Beitrag[], sessions: [] as Gastsession[], createMany: vi.fn() }))
 vi.mock('@/hooks/useAusgaben', () => ({ useAusgaben: () => ({ ausgaben: mocks.ausgaben, isLoading: false }) }))
 vi.mock('@/hooks/useBeitraege', () => ({
   useBeitraege: (jahr: number) => ({
     beitraege: mocks.beitraege.filter(b => b.monat.startsWith(`${jahr}-`)), isLoading: false,
     createBeitrag: { isPending: false }, deleteBeitrag: { isPending: false },
+    createBeitraege: { mutate: mocks.createMany, isPending: false },
   }),
 }))
 vi.mock('@/hooks/useGastsessions', () => ({ useGastsessions: () => ({ sessions: mocks.sessions, isLoading: false }) }))
@@ -60,6 +61,7 @@ function contribution(jahr: number, betrag: number): Beitrag {
 }
 
 beforeEach(() => {
+  mocks.createMany.mockReset()
   mocks.ausgaben = [expense()]
   mocks.beitraege = [contribution(year, 400)]
   mocks.sessions = [guest()]
@@ -149,3 +151,26 @@ it('uses one income year from either arrow group, including both footers and gue
   fireEvent.click(screen.getByRole('tab', { name: 'Einnahmen' }))
   expectYear(year - 1, 300, 325)
 }, 15_000)
+
+it('opens Sonderzahlung erfassen next to the income heading and switches both views to its payment year', () => {
+  mocks.createMany.mockImplementation((rows: Beitrag[], options: { onSuccess: () => void }) => {
+    mocks.beitraege.push(...rows.map((row, i) => ({ ...row, id: `special-${i}` })))
+    options.onSuccess()
+  })
+  render(<FinanzenPage />)
+  fireEvent.click(screen.getByRole('tab', { name: 'Einnahmen' }))
+  const heading = screen.getByRole('heading', { name: 'Alle Einnahmen aufs Konto' })
+  const button = within(heading.parentElement!).getByRole('button', { name: 'Sonderzahlung erfassen' })
+  expect(button).toHaveClass('min-h-[44px]')
+  fireEvent.click(button)
+  const dialog = within(screen.getByRole('dialog', { name: 'Sonderzahlung erfassen' }))
+  fireEvent.click(dialog.getByRole('checkbox', { name: 'Roger' }))
+  fireEvent.change(dialog.getByLabelText('Betrag pro Person (CHF)'), { target: { value: '628' } })
+  fireEvent.change(dialog.getByLabelText('Datum'), { target: { value: `${year + 1}-12-04` } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+  expect(mocks.createMany).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getAllByText(String(year + 1), { exact: true })).toHaveLength(2)
+  expect(screen.getByText('Sonderzahlung Roger')).toBeInTheDocument()
+  expect(screen.getByLabelText('Beitragsübersicht')).toHaveTextContent(`Total Beiträge ${currency(628)}`)
+})

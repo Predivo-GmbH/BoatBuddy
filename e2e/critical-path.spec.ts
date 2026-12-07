@@ -364,6 +364,8 @@ test.describe('Finanzen — extended', () => {
 
   test('Einnahmen tab shows grid with year navigation', async ({ page }) => {
     await page.getByRole('tab', { name: 'Einnahmen' }).click()
+    await expect(page.getByRole('heading', { name: 'Alle Einnahmen aufs Konto' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sonderzahlung erfassen' })).toBeVisible()
     // Year navigation buttons
     await expect(page.getByLabel('Vorjahr').first()).toBeVisible({ timeout: 10_000 })
     await expect(page.getByLabel('Nächstes Jahr').first()).toBeVisible()

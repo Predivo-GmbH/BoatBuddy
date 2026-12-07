@@ -3,7 +3,8 @@ import { useAusgaben } from '@/hooks/useAusgaben'
 import { KATEGORIEN, KATEGORIE_LABELS, FAHRER_LABELS, type Kategorie, type AlleFahrer } from '@/lib/fahrer'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { Trash2, Loader2, Search, ArrowUpDown, ArrowUp, ArrowDown, Filter, Pencil, CheckCircle, Clock } from 'lucide-react'
+import { openBeleg } from '@/lib/openBeleg'
+import { Trash2, Loader2, Search, ArrowUpDown, ArrowUp, ArrowDown, Filter, Pencil, CheckCircle, Clock, FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { AusgabeFormDialog } from './AusgabeFormDialog'
@@ -223,6 +224,16 @@ export function AusgabenTabelle() {
                 </td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex items-center justify-end gap-1">
+                    {a.dokument_pfad && (
+                      <button
+                        onClick={() => { void openBeleg(a.dokument_pfad!) }}
+                        className="min-h-[44px] min-w-[44px] rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent flex items-center justify-center"
+                        title={`Beleg öffnen: ${a.bezeichnung}`}
+                        aria-label={`Beleg öffnen: ${a.bezeichnung}`}
+                      >
+                        <FileText className="h-4 w-4" />
+                      </button>
+                    )}
                     <button
                       onClick={() => setEditingAusgabe(a)}
                       className="min-h-[44px] min-w-[44px] rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent flex items-center justify-center"
