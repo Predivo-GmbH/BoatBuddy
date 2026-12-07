@@ -252,7 +252,7 @@ Extract ONLY what is present in the text. Return valid JSON with these fields:
 
 Rules:
 - "betrag" = total amount to pay (including VAT if present). Use the final "Total" or "Zahlbar" amount.
-- "datum" = invoice date (Rechnungsdatum, Datum), NOT due date
+- "datum" = invoice date (Rechnungsdatum, Datum), NOT due date. Swiss documents use DAY/MONTH/YEAR, never month first: 02/12/2026, 02.12.2026, 2.12.26 and 02-12-2026 all mean 2 December 2026. Return ISO YYYY-MM-DD (2026-12-02 for these examples).
 - "kategorie" = best match from the boat expense categories listed above
 - "bezeichnung" = concise description (supplier name + what it's for)
 - "liter" = ONLY for fuel/Tankstelle receipts: the number of litres filled (e.g. "50.00L", "Menge 48.2 L"). Use null for any non-fuel document.

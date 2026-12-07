@@ -1,6 +1,6 @@
 # Feature Registry -- BoatBuddy
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-07
 **Codebase path:** `C:\Business\Internal Projects\BoatBuddy`
 **Supabase URL:** `https://xzythvxmuxmczuiophwp.supabase.co`
 
@@ -39,6 +39,10 @@
 | FIN-012 | Finanzen Einnahmen: visible membership start from FAHRER_START (Jan: Dabei seit Juli 2026) in years with pre-start months; disabled cells retain dash and accessible label | Unit: `src/components/__tests__/beitraege.test.tsx` | UNIT COVERED |
 | FIN-013 | Finanzen Einnahmen: liable missing monthly contributions are outstanding from the 1st; future years show Noch keine Beiträge fällig | Unit: `src/lib/__tests__/beitraege.test.ts`, `src/components/__tests__/beitraege.test.tsx` | UNIT COVERED |
 | FIN-014 | Finanzen Übersicht: all-clear names only open reimbursements and guest deposits; existing settlement cutoff retained | Unit: `src/components/__tests__/finance-quick-wins.test.tsx` | UNIT COVERED |
+| FIN-015 | Finanzen Einnahmen: Sonderzahlung erfassen for selected active members in one insert; positive CHF amount with two decimals, non-first payment date, optional note; refresh totals and switch the shared year after saving | Unit: `src/components/__tests__/sonderzahlung.test.tsx`, `src/components/__tests__/finance-quick-wins.test.tsx` | UNIT COVERED |
+| FIN-016 | Finanzen Einnahmen: Sonderzahlung löschen with confirmation; note after member name; no delete action for monthly contributions or guest sessions | Unit: `src/components/__tests__/sonderzahlung.test.tsx` | UNIT COVERED |
+| FIN-017 | Finanzen Ausgaben + edit dialog: Beleg öffnen for stored documents, synchronously opened tab with a 600-second signed URL; close tab and show error on failure | Unit: `src/components/__tests__/beleg.test.tsx`, `src/lib/__tests__/openBeleg.test.ts` | UNIT COVERED |
+| FIN-018 | AI invoice reader: Swiss invoice dates use day-first DAY/MONTH/YEAR, including slash dates; return ISO YYYY-MM-DD | Unit: `src/lib/__tests__/extract-expense-prompt.test.ts` | UNIT COVERED |
 | KAL-001 | Calendar month navigation (prev/next/today) | `critical-path.spec.ts:"shows month navigation and calendar grid"` | COVERED |
 | KAL-002 | Calendar month changes on navigation | `critical-path.spec.ts:"month navigation changes displayed month"` | COVERED |
 | KAL-003 | Calendar grid with weekday headers and day cells | `critical-path.spec.ts:"calendar grid shows weekday headers"` | COVERED |
@@ -94,9 +98,9 @@
 
 ## Summary
 
-- **Total features:** 83
+- **Total features:** 87
 - **Covered by E2E:** 74
-- **Unit only:** 5 (FIN-012, FIN-013, FIN-014, NEWS-003, NEWS-004)
+- **Unit only:** 9 (FIN-012, FIN-013, FIN-014, FIN-015, FIN-016, FIN-017, FIN-018, NEWS-003, NEWS-004)
 - **Not covered:** 4 (NEWS-001, NEWS-002, NEWS-005, NEWS-006)
-- **E2E coverage:** 89% (74/83); small-fix E2E assertions updated, suites not run on 2026-12-03 per Roger
+- **E2E coverage:** 85% (74/87); small-fix E2E assertions updated, suites not run on 2026-12-03 per Roger; no Playwright suites run for the 2026-12-07 additions per Roger
 - **Quick-win verification (2026-12-03):** lint passed; Vitest 379 passed, 0 failed, 13 staging tests skipped (20 files passed, 1 skipped); build passed. Final Vitest run used `--maxWorkers=1 --testTimeout=15000` because the overloaded PC caused default-timeout failures, including in an unchanged test. Phone layout checks assert responsive classes; no Playwright suites were run.

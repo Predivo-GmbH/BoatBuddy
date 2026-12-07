@@ -10,6 +10,7 @@ import { InvoiceUpload } from '@/components/finanzen/InvoiceUpload'
 import { PhoneUploadModal } from '@/components/finanzen/PhoneUploadModal'
 import { BeitraegeGrid } from '@/components/finanzen/BeitraegeGrid'
 import { EinnahmenTabelle } from '@/components/finanzen/EinnahmenTabelle'
+import { SonderzahlungFormDialog } from '@/components/finanzen/SonderzahlungFormDialog'
 import { AbrechnungCard } from '@/components/finanzen/AbrechnungCard'
 import { useAusgaben } from '@/hooks/useAusgaben'
 import { useBeitraege } from '@/hooks/useBeitraege'
@@ -20,7 +21,7 @@ import { cn } from '@/lib/utils'
 import { uploadReceipt, extractFromStorage, validateReceiptFile, receiptMeanwhile } from '@/lib/extractInvoice'
 import { showServerError } from '@/lib/show-server-error'
 import { toast } from 'sonner'
-import { DollarSign, Wallet, Camera, Smartphone } from 'lucide-react'
+import { DollarSign, Wallet, Camera, Smartphone, Plus } from 'lucide-react'
 import type { ReceiptDraft } from '@/types'
 
 const TABS = ['Übersicht', 'Ausgaben', 'Einnahmen'] as const
@@ -30,6 +31,7 @@ export default function FinanzenPage() {
   useDocumentTitle('Finanzen')
   const [tab, setTab] = useState<Tab>('Übersicht')
   const [einnahmenJahr, setEinnahmenJahr] = useState(() => new Date().getFullYear())
+  const [sonderzahlungOpen, setSonderzahlungOpen] = useState(false)
   const [draftAusgabe, setDraftAusgabe] = useState<ReceiptDraft | null>(null)
   const [phoneUploadOpen, setPhoneUploadOpen] = useState(false)
   const cameraInputRef = useRef<HTMLInputElement>(null)
@@ -234,11 +236,22 @@ export default function FinanzenPage() {
             <BeitraegeGrid jahr={einnahmenJahr} onJahrChange={setEinnahmenJahr} />
           </div>
           <div className="card-premium p-5">
-            <h3 className="mb-4 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-              Alle Einnahmen aufs Konto
-            </h3>
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                Alle Einnahmen aufs Konto
+              </h3>
+              <button
+                onClick={() => setSonderzahlungOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-input px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+              >
+                <Plus className="h-4 w-4" /> Sonderzahlung erfassen
+              </button>
+            </div>
             <EinnahmenTabelle jahr={einnahmenJahr} onJahrChange={setEinnahmenJahr} />
           </div>
+          {sonderzahlungOpen && (
+            <SonderzahlungFormDialog jahr={einnahmenJahr} onJahrChange={setEinnahmenJahr} onClose={() => setSonderzahlungOpen(false)} />
+          )}
         </div>
       )}
     </>

@@ -47,5 +47,14 @@ export function useBeitraege(jahr: number) {
     onSuccess: invalidate,
   })
 
-  return { beitraege, isLoading, error, createBeitrag, deleteBeitrag }
+  const createBeitraege = useMutation({
+    meta: { action: 'createBeitraege' },
+    mutationFn: async (input: { fahrer: Fahrer; betrag: number; monat: string; notiz?: string }[]) => {
+      const { error } = await supabase.from('beitraege').insert(input)
+      if (error) throw new Error(error.message)
+    },
+    onSuccess: invalidate,
+  })
+
+  return { beitraege, isLoading, error, createBeitrag, createBeitraege, deleteBeitrag }
 }

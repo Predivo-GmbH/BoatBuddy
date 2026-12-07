@@ -5,12 +5,15 @@ import { FAHRER_LABELS, type AlleFahrer } from '@/lib/fahrer'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { isMonatsbeitrag } from '@/lib/beitraege'
 import { cn } from '@/lib/utils'
-import { ArrowUpDown, ArrowUp, ArrowDown, Loader2, ChevronLeft, ChevronRight, Filter } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, Loader2, ChevronLeft, ChevronRight, Filter, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 
 type EinnahmeTyp = 'beitrag' | 'sonderzahlung' | 'gastsession'
 
 interface EinnahmeRow {
   id: string
+  beitragId?: string
   datum: string
   bezeichnung: string
   typ: EinnahmeTyp
@@ -39,11 +42,12 @@ interface EinnahmenTabelleProps {
 }
 
 export function EinnahmenTabelle({ jahr, onJahrChange }: EinnahmenTabelleProps) {
-  const { beitraege, isLoading: bLoading } = useBeitraege(jahr)
+  const { beitraege, isLoading: bLoading, deleteBeitrag } = useBeitraege(jahr)
   const { sessions, isLoading: gLoading } = useGastsessions()
   const [sortKey, setSortKey] = useState<SortKey>('datum')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [filterTyp, setFilterTyp] = useState<EinnahmeTyp | ''>('')
+  const [deleteRow, setDeleteRow] = useState<EinnahmeRow | null>(null)
 
   const isLoading = bLoading || gLoading
 
@@ -54,9 +58,10 @@ export function EinnahmenTabelle({ jahr, onJahrChange }: EinnahmenTabelleProps) 
       const isExtraordinary = !isMonatsbeitrag(b)
       result.push({
         id: `b-${b.id}`,
+        beitragId: b.id,
         datum: b.monat,
         bezeichnung: isExtraordinary
-          ? `Sonderzahlung ${FAHRER_LABELS[b.fahrer] ?? b.fahrer}`
+          ? `Sonderzahlung ${FAHRER_LABELS[b.fahrer] ?? b.fahrer}${b.notiz ? ` · ${b.notiz}` : ''}`
           : `Monatsbeitrag ${FAHRER_LABELS[b.fahrer] ?? b.fahrer}`,
         typ: isExtraordinary ? 'sonderzahlung' : 'beitrag',
         person: FAHRER_LABELS[b.fahrer as AlleFahrer] ?? b.fahrer,
@@ -196,6 +201,7 @@ export function EinnahmenTabelle({ jahr, onJahrChange }: EinnahmenTabelleProps) 
                   >
                     Betrag {sortIcon('betrag')}
                   </th>
+                  <th scope="col" className="w-10 px-4 py-3"><span className="sr-only">Aktionen</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -213,6 +219,17 @@ export function EinnahmenTabelle({ jahr, onJahrChange }: EinnahmenTabelleProps) 
                     </td>
                     <td className="px-4 py-3 text-sm">{r.person}</td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatCurrency(r.betrag)}</td>
+                    <td className="px-4 py-3 text-right">
+                      {r.typ === 'sonderzahlung' && (
+                        <button
+                          onClick={() => setDeleteRow(r)}
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                          aria-label={`Sonderzahlung ${r.person} vom ${formatDate(r.datum)} löschen`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -224,12 +241,30 @@ export function EinnahmenTabelle({ jahr, onJahrChange }: EinnahmenTabelleProps) 
                   <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-success">
                     {formatCurrency(total)}
                   </td>
+                  <td />
                 </tr>
               </tfoot>
             </table>
           </div>
         </>
       )}
+      <ConfirmDialog
+        open={deleteRow !== null}
+        title="Sonderzahlung entfernen?"
+        description={deleteRow ? `Sonderzahlung von ${deleteRow.person} über ${formatCurrency(deleteRow.betrag)} vom ${formatDate(deleteRow.datum)} löschen?` : ''}
+        confirmLabel="Entfernen"
+        onConfirm={() => {
+          if (!deleteRow?.beitragId || deleteBeitrag.isPending) return
+          deleteBeitrag.mutate(deleteRow.beitragId, {
+            onSuccess: () => {
+              toast.success('Sonderzahlung entfernt')
+              setDeleteRow(null)
+            },
+          })
+        }}
+        onCancel={() => setDeleteRow(null)}
+        isPending={deleteBeitrag.isPending}
+      />
     </div>
   )
 }
