@@ -61,16 +61,16 @@ jobs:
 
       - run: npm ci
       # NO SIGN-IN TEST MAILS A PERSON (2026-12-01): 40 BackOffice test login codes reached Roger in 19 hours, and every
-      # product tested its sign-in differently. ONE judge everywhere: gate-kit 0.16.0, fetched by exact version whatever
+      # product tested its sign-in differently. ONE judge everywhere: gate-kit 0.17.0, fetched by exact version whatever
       # gate-kit this product installs, the same one the nightly fleet sweep (production-monitor) runs over every repository.
       # Rule: standards/auth-flow-standard.md «Testing the sign-in».
-      - name: No sign-in test mails a person (gate-kit 0.16.0)
+      - name: No sign-in test mails a person (gate-kit 0.17.0)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           d="$RUNNER_TEMP/gate-kit-sign-in"; rm -rf "$d"; mkdir -p "$d"
-          npm pack --silent --pack-destination "$d" @predivo-gmbh/gate-kit@0.16.0 > /dev/null
-          tar -xzf "$d"/predivo-gmbh-gate-kit-0.16.0.tgz -C "$d"
+          npm pack --silent --pack-destination "$d" @predivo-gmbh/gate-kit@0.17.0 > /dev/null
+          tar -xzf "$d"/predivo-gmbh-gate-kit-0.17.0.tgz -C "$d"
           node "$d/package/scripts/verify-sign-in-tests.mjs" .
       - run: npm run lint
       - run: npm run test:coverage -- --maxWorkers=2 --exclude tests/integration/critical-paths.test.ts
