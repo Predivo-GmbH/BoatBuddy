@@ -128,12 +128,16 @@ export async function applySettings(environment, { env = process.env, fetchImpl 
   const api = 'https://api.supabase.com/v1'
   const base = `${api}/projects/${plan.ref}`
   const request = (method, endpoint, body) => call(method, `${base}${endpoint}`, endpoint, body)
-  async function call(method, url, endpoint, body) {
+  function call(method, url, endpoint, body) {
+    const once = () => callOnce(method, url, endpoint, body)
+    return method === 'PUT' ? once() : retry(once)
+  }
+  async function retry(once) {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await callOnce(method, url, endpoint, body)
+        return await once()
       } catch (error) {
-        if (!error.temporary || method === 'PUT' || attempt >= RETRY_PAUSES_MS.length) throw error
+        if (!error.temporary || attempt >= RETRY_PAUSES_MS.length) throw error
         const wait = RETRY_PAUSES_MS[attempt]
         log(`::warning::${environment}: ${error.message}; trying again in ${wait / 1000}s (${attempt + 1}/${RETRY_PAUSES_MS.length})`)
         await sleep(wait)
@@ -156,7 +160,8 @@ export async function applySettings(environment, { env = process.env, fetchImpl 
       throw temporary(`Settings ${method} ${endpoint}: transport failure`)
     }
     if (!response.ok) {
-      await response.body?.cancel()
+      // Best effort: a body that cannot be cancelled must not hide the status.
+      await response.body?.cancel().catch(() => {})
       const message = `Settings ${method} ${endpoint}: HTTP ${response.status}; no security downgrade was attempted`
       throw response.status >= 500 ? temporary(message) : new Error(message)
     }
@@ -201,7 +206,7 @@ export async function applySettings(environment, { env = process.env, fetchImpl 
     const name = unverified(await request('GET', '/postgrest'))
     if (name) throw new Error(`Data API setting not verified: ${name}`)
   }
-  await provisionMember({ ref: plan.ref, passwordHash: env.MEMBER_PASSWORD_HASH, request, fetchImpl })
+  await provisionMember({ ref: plan.ref, passwordHash: env.MEMBER_PASSWORD_HASH, request, fetchImpl, retry })
   return { environment, verified: true, notOffered }
 }
 

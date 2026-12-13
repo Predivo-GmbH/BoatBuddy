@@ -15,17 +15,22 @@ function context(environment) {
 }
 
 // Defaults match both BoatBuddy projects as read on 2026-11-04: free plan, no custom SMTP.
-function harness(environment, { sslEnabled = false, fail, drift, malformed, empty, secretsPost = 'empty', secretsList, tier ='free', smtp = false, org = 'fixture-org', restApplied = false, flaky } = {}) {
+function harness(environment, { sslEnabled = false, fail, drift, malformed, empty, secretsPost = 'empty', secretsList, tier ='free', smtp = false, org = 'fixture-org', restApplied = false, flaky, member = [] } = {}) {
   const calls = []
+  const memberCalls = [] // `member` lists what the first member calls answer; 0 = normally
   const pauses = []
   const plan = settingsPlan(environment)
   // The Data API starts out with another schema list, unless the test says it is already right.
   let rest = restApplied ? { ...plan.postgrest } : { db_schema: 'public, graphql_public', db_extra_search_path: 'public, extensions' }
   let faults = flaky?.times ?? 0
-  return { calls, pauses, sleep: async ms => { pauses.push(ms) }, fetchImpl: async (url, options) => {
+  return { calls, memberCalls, pauses, sleep: async ms => { pauses.push(ms) }, fetchImpl: async (url, options) => {
     if (url.startsWith(`https://${plan.ref}.supabase.co/auth/v1/admin/users`)) {
       assert.equal(options.headers.apikey, 'fixture-service')
       assert.equal(options.redirect, 'error')
+      memberCalls.push(options.method)
+      const status = member.shift()
+      if (status === 'no answer') throw new Error('DO NOT ECHO: fixture secret')
+      if (status) return new Response('DO NOT ECHO: fixture secret', { status })
       return Response.json({ id: MEMBER_ID, email: MEMBER_EMAIL, app_metadata: { boatbuddy_member: true } })
     }
     assert.equal(options.redirect, 'error')
@@ -44,7 +49,8 @@ function harness(environment, { sslEnabled = false, fail, drift, malformed, empt
     if (key === fail) return new Response('DO NOT ECHO: fixture secret', { status: 403 })
     if (key === flaky?.key && faults-- > 0) {
       if (flaky.status === undefined) throw new Error('DO NOT ECHO: fixture secret')
-      return new Response('DO NOT ECHO: fixture secret', { status: flaky.status })
+      const body = flaky.brokenBody ? new ReadableStream({ start: c => c.error(new Error('DO NOT ECHO: fixture secret')) }) : 'DO NOT ECHO: fixture secret'
+      return new Response(body, { status: flaky.status })
     }
     if (key === 'PATCH /postgrest') rest = JSON.parse(options.body)
     if (key === malformed) return new Response('DO NOT ECHO: fixture secret')
@@ -220,6 +226,32 @@ test('a refusal (4xx) is final: it is not tried again', async () => {
     await assert.rejects(applySettings('production', { env: context('production'), ...fake, log: quiet }), new RegExp(`HTTP ${status}`))
     assert.deepEqual(fake.pauses, [])
   }
+})
+test('a 5xx whose body breaks off is still tried again, and its stream error never shows', async () => {
+  const fake = harness('production', { flaky: { key: 'PATCH /postgrest', times: 1, status: 503, brokenBody: true } })
+  assert.equal((await applySettings('production', { env: context('production'), ...fake, log: quiet })).verified, true)
+  assert.deepEqual(fake.pauses, RETRY_PAUSES_MS.slice(0, 1))
+  const final = harness('production', { flaky: { key: 'PATCH /postgrest', times: 1, status: 403, brokenBody: true } })
+  await assert.rejects(applySettings('production', { env: context('production'), ...final, log: quiet }), /PATCH \/postgrest: HTTP 403/)
+})
+for (const fault of [500, 503, 'no answer']) {
+  test(`both member lookups survive a temporary fault: ${fault}`, async () => {
+    const fake = harness('production', { member: [fault, 0, fault, 0] })
+    const lines = []
+    assert.equal((await applySettings('production', { env: context('production'), ...fake, log: line => lines.push(line) })).verified, true)
+    assert.deepEqual(fake.memberCalls, ['GET', 'GET', 'GET', 'GET'])
+    assert.deepEqual(fake.pauses, [RETRY_PAUSES_MS[0], RETRY_PAUSES_MS[0]])
+    assert.ok(lines.every(line => !/DO NOT ECHO|fixture/.test(line)))
+  })
+}
+test('a missing member is created once: 404 is an answer, and a failed creation is not repeated', async () => {
+  const created = harness('production', { member: [404] })
+  assert.equal((await applySettings('production', { env: context('production'), ...created, log: quiet })).verified, true)
+  assert.deepEqual(created.memberCalls, ['GET', 'POST', 'GET'])
+  const failed = harness('production', { member: [404, 503] })
+  await assert.rejects(applySettings('production', { env: context('production'), ...failed, log: quiet }), /Member provisioning: HTTP 503/)
+  assert.deepEqual(failed.memberCalls, ['GET', 'POST'])
+  assert.deepEqual([...created.pauses, ...failed.pauses], [])
 })
 test('the SSL write can restart Postgres, so it is sent once even on a 5xx', async () => {
   const fake = harness('production', { flaky: { key: 'PUT /ssl-enforcement', times: 1, status: 500 } })

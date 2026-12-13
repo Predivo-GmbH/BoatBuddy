@@ -32,8 +32,9 @@ Technical decisions a session settled alone, with the alternatives it weighed.
 
 - Chosen: `scripts/configure-auth.mjs` reads `/postgrest` first and PATCHes it only when it differs from
   the plan (the same rule the script already had for SSL enforcement). Any call that ends in a 5xx or in no
-  answer is tried again after 10, 30 and 60 seconds. A 4xx stays final at once. `PUT /ssl-enforcement` is
-  never repeated, because it can restart Postgres.
+  answer is tried again after 10, 30 and 60 seconds, the two member lookups included. A 4xx stays final at
+  once. Two writes are never repeated: `PUT /ssl-enforcement`, because it can restart Postgres, and the
+  creation of the shared member.
 - Alternatives: only re-run the failed release; only add the retry; move the settings step out of the release.
 - Why: production release 48953445898 (attempt 3) stopped on one HTTP 500 from `PATCH /postgrest`, a write that
   normally changes nothing. The other Supabase steps of `deploy.yml` already try four times. A retry alone
