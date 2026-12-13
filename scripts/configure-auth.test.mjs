@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { settingsPlan, applySettings, authToApply, assertSessionHours, parseBody, GATED_AUTH, TARGETS } from './configure-auth.mjs'
+import { settingsPlan, applySettings, authToApply, assertSessionHours, parseBody, GATED_AUTH, RETRY_PAUSES_MS, TARGETS } from './configure-auth.mjs'
 import { createHash } from 'node:crypto'
 import { MEMBER_ID, MEMBER_EMAIL } from './lib/provision-member.mjs'
 const fixtureHash = createHash('sha256').update('offline fixture').digest('hex')
@@ -15,10 +15,14 @@ function context(environment) {
 }
 
 // Defaults match both BoatBuddy projects as read on 2026-11-04: free plan, no custom SMTP.
-function harness(environment, { sslEnabled = false, fail, drift, malformed, empty, secretsPost = 'empty', secretsList, tier ='free', smtp = false, org = 'fixture-org' } = {}) {
+function harness(environment, { sslEnabled = false, fail, drift, malformed, empty, secretsPost = 'empty', secretsList, tier ='free', smtp = false, org = 'fixture-org', restApplied = false, flaky } = {}) {
   const calls = []
+  const pauses = []
   const plan = settingsPlan(environment)
-  return { calls, fetchImpl: async (url, options) => {
+  // The Data API starts out with another schema list, unless the test says it is already right.
+  let rest = restApplied ? { ...plan.postgrest } : { db_schema: 'public, graphql_public', db_extra_search_path: 'public, extensions' }
+  let faults = flaky?.times ?? 0
+  return { calls, pauses, sleep: async ms => { pauses.push(ms) }, fetchImpl: async (url, options) => {
     if (url.startsWith(`https://${plan.ref}.supabase.co/auth/v1/admin/users`)) {
       assert.equal(options.headers.apikey, 'fixture-service')
       assert.equal(options.redirect, 'error')
@@ -38,6 +42,11 @@ function harness(environment, { sslEnabled = false, fail, drift, malformed, empt
     const key = `${options.method} ${endpoint}`
     calls.push({ key, body: options.body && JSON.parse(options.body) })
     if (key === fail) return new Response('DO NOT ECHO: fixture secret', { status: 403 })
+    if (key === flaky?.key && faults-- > 0) {
+      if (flaky.status === undefined) throw new Error('DO NOT ECHO: fixture secret')
+      return new Response('DO NOT ECHO: fixture secret', { status: flaky.status })
+    }
+    if (key === 'PATCH /postgrest') rest = JSON.parse(options.body)
     if (key === malformed) return new Response('DO NOT ECHO: fixture secret')
     if (key === empty) return new Response(null, { status: options.method === 'PATCH' ? 204 : 200 })
     // The real Management API answers POST /secrets with 201 and an EMPTY body (run 41927711961).
@@ -46,7 +55,7 @@ function harness(environment, { sslEnabled = false, fail, drift, malformed, empt
     if (endpoint === '/api-keys?reveal=true') return Response.json([{ type: 'secret', api_key: 'fixture-service' }])
     if (endpoint === '/secrets') return Response.json(options.method === 'POST' ? {} : [{ name: 'MEMBER_PASSWORD_HASH', value: createHash('sha256').update(fixtureHash).digest('hex') }])
     let body = endpoint === '/config/auth' ? { ...plan.auth, smtp_host: smtp ? 'smtp.example.test' : '' } :
-      endpoint === '/postgrest' ? { ...plan.postgrest } :
+      endpoint === '/postgrest' ? { ...rest } :
       endpoint === '/project' ? { organization_id: org } :
       endpoint === '/organization' ? (tier === undefined ? {} : { plan: tier }) :
       { currentConfig: { database: options.method === 'PUT' || sslEnabled }, appliedSuccessfully: true }
@@ -55,7 +64,7 @@ function harness(environment, { sslEnabled = false, fail, drift, malformed, empt
   } }
 }
 const SEQUENCE = ['GET /ssl-enforcement', 'PUT /ssl-enforcement', 'GET /project', 'GET /organization', 'GET /config/auth',
-  'PATCH /config/auth', 'GET /config/auth', 'PATCH /postgrest', 'GET /postgrest', 'GET /api-keys?reveal=true', 'POST /secrets', 'GET /secrets']
+  'PATCH /config/auth', 'GET /config/auth', 'GET /postgrest', 'PATCH /postgrest', 'GET /postgrest', 'GET /api-keys?reveal=true', 'POST /secrets', 'GET /secrets']
 const quiet = () => {}
 
 for (const environment of ['staging', 'production']) {
@@ -165,7 +174,58 @@ for (const key of ['PUT /ssl-enforcement', 'GET /config/auth', 'GET /postgrest']
   })
 }
 test('transport exceptions are sanitized', async () => {
-  await assert.rejects(applySettings('staging', { env: context('staging'), fetchImpl: () => { throw new Error('fixture secret') } }), /transport failure/)
+  await assert.rejects(applySettings('staging', { env: context('staging'), log: quiet, sleep: async () => {}, fetchImpl: () => { throw new Error('fixture secret') } }), error => {
+    assert.match(error.message, /transport failure/)
+    assert.doesNotMatch(error.message, /fixture|secret/)
+    return true
+  })
+})
+
+// Production run 48953445898 (2026-12-13) stopped on ONE "Settings PATCH /postgrest: HTTP 500".
+test('a Data API that is already right is verified by a read and not written', async () => {
+  const fake = harness('production', { restApplied: true })
+  assert.equal((await applySettings('production', { env: context('production'), ...fake, log: quiet })).verified, true)
+  assert.deepEqual(fake.calls.map(c => c.key).filter(key => key.endsWith('/postgrest')), ['GET /postgrest'])
+})
+for (const key of ['PATCH /postgrest', 'GET /postgrest', 'PATCH /config/auth', 'GET /project', 'POST /secrets']) {
+  for (const status of [500, 502, 503, undefined]) {
+    test(`a temporary fault is tried again and the release goes on: ${key} ${status ?? 'no answer'}`, async () => {
+      const fake = harness('production', { flaky: { key, times: 2, status } })
+      const lines = []
+      const result = await applySettings('production', { env: context('production'), ...fake, log: line => lines.push(line) })
+      assert.equal(result.verified, true)
+      assert.deepEqual(fake.pauses, RETRY_PAUSES_MS.slice(0, 2))
+      const said = lines.filter(line => line.includes('trying again'))
+      assert.equal(said.length, 2)
+      for (const line of said) {
+        assert.ok(line.startsWith('::warning::production: ') && line.includes(key))
+        assert.doesNotMatch(line, /fixture|DO NOT ECHO/)
+      }
+    })
+  }
+}
+test('a fault that stays stops the release after the last try, without echoing the body', async () => {
+  const fake = harness('production', { flaky: { key: 'PATCH /postgrest', times: Infinity, status: 500 } })
+  await assert.rejects(applySettings('production', { env: context('production'), ...fake, log: quiet }), error => {
+    assert.match(error.message, /PATCH \/postgrest: HTTP 500/)
+    assert.doesNotMatch(error.message, /fixture|DO NOT ECHO/)
+    return true
+  })
+  assert.equal(fake.calls.filter(c => c.key === 'PATCH /postgrest').length, RETRY_PAUSES_MS.length + 1)
+  assert.equal(fake.calls.at(-1).key, 'PATCH /postgrest')
+})
+test('a refusal (4xx) is final: it is not tried again', async () => {
+  for (const status of [400, 401, 402, 403, 404, 429]) {
+    const fake = harness('production', { flaky: { key: 'PATCH /postgrest', times: 1, status } })
+    await assert.rejects(applySettings('production', { env: context('production'), ...fake, log: quiet }), new RegExp(`HTTP ${status}`))
+    assert.deepEqual(fake.pauses, [])
+  }
+})
+test('the SSL write can restart Postgres, so it is sent once even on a 5xx', async () => {
+  const fake = harness('production', { flaky: { key: 'PUT /ssl-enforcement', times: 1, status: 500 } })
+  await assert.rejects(applySettings('production', { env: context('production'), ...fake, log: quiet }), /PUT \/ssl-enforcement: HTTP 500/)
+  assert.deepEqual(fake.pauses, [])
+  assert.equal(fake.calls.filter(c => c.key === 'PUT /ssl-enforcement').length, 1)
 })
 test('invalid JSON is sanitized', async () => {
   await assert.rejects(applySettings('staging', { env: context('staging'), ...harness('staging', { malformed: 'GET /ssl-enforcement' }) }), /invalid JSON/)
