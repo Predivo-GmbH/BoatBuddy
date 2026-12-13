@@ -111,7 +111,15 @@ export function parseBody(method, endpoint, text) {
   }
 }
 
-export async function applySettings(environment, { env = process.env, fetchImpl = fetch, log = console.log } = {}) {
+// One short fault at Supabase must not stop a release: production run 48953445898 (2026-12-13)
+// died on a single HTTP 500 from PATCH /postgrest. A temporary fault (5xx, or no answer at all)
+// is tried again after these pauses; any other refusal (4xx) is final at once. Every call here
+// sends absolute values, so repeating one is safe. The exception is PUT /ssl-enforcement: it can
+// restart Postgres, so it is sent once.
+export const RETRY_PAUSES_MS = Object.freeze([10_000, 30_000, 60_000])
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+export async function applySettings(environment, { env = process.env, fetchImpl = fetch, log = console.log, sleep = pause } = {}) {
   const plan = assertReleaseContext(environment, env)
   assertSessionHours(plan.auth)
   if (!/^[a-f0-9]{64}$/i.test(env.MEMBER_PASSWORD_HASH ?? '')) {
@@ -120,7 +128,24 @@ export async function applySettings(environment, { env = process.env, fetchImpl 
   const api = 'https://api.supabase.com/v1'
   const base = `${api}/projects/${plan.ref}`
   const request = (method, endpoint, body) => call(method, `${base}${endpoint}`, endpoint, body)
-  async function call(method, url, endpoint, body) {
+  function call(method, url, endpoint, body) {
+    const once = () => callOnce(method, url, endpoint, body)
+    return method === 'PUT' ? once() : retry(once)
+  }
+  async function retry(once) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await once()
+      } catch (error) {
+        if (!error.temporary || attempt >= RETRY_PAUSES_MS.length) throw error
+        const wait = RETRY_PAUSES_MS[attempt]
+        log(`::warning::${environment}: ${error.message}; trying again in ${wait / 1000}s (${attempt + 1}/${RETRY_PAUSES_MS.length})`)
+        await sleep(wait)
+      }
+    }
+  }
+  const temporary = message => Object.assign(new Error(message), { temporary: true })
+  async function callOnce(method, url, endpoint, body) {
     let response
     try {
       response = await fetchImpl(url, {
@@ -132,16 +157,18 @@ export async function applySettings(environment, { env = process.env, fetchImpl 
       })
     } catch {
       // Never echo response bodies, fetch errors or configuration: they can contain credentials.
-      throw new Error(`Settings ${method} ${endpoint}: transport failure`)
+      throw temporary(`Settings ${method} ${endpoint}: transport failure`)
     }
     if (!response.ok) {
-      await response.body?.cancel()
-      throw new Error(`Settings ${method} ${endpoint}: HTTP ${response.status}; no security downgrade was attempted`)
+      // Best effort: a body that cannot be cancelled must not hide the status.
+      await response.body?.cancel().catch(() => {})
+      const message = `Settings ${method} ${endpoint}: HTTP ${response.status}; no security downgrade was attempted`
+      throw response.status >= 500 ? temporary(message) : new Error(message)
     }
     return parseBody(method, endpoint, await readText(response, method, endpoint))
   }
   async function readText(response, method, endpoint) {
-    try { return await response.text() } catch { throw new Error(`Settings ${method} ${endpoint}: transport failure`) }
+    try { return await response.text() } catch { throw temporary(`Settings ${method} ${endpoint}: transport failure`) }
   }
 
   // SSL changes can restart Postgres. Do not trigger an unnecessary restart on every release.
@@ -171,12 +198,15 @@ export async function applySettings(environment, { env = process.env, fetchImpl 
   for (const [name, expected] of Object.entries(apply)) {
     if (auth[name] !== expected) throw new Error(`Auth setting not verified: ${name}`)
   }
-  await request('PATCH', '/postgrest', plan.postgrest)
-  const rest = await request('GET', '/postgrest')
-  for (const [name, expected] of Object.entries(plan.postgrest)) {
-    if (rest[name] !== expected) throw new Error(`Data API setting not verified: ${name}`)
+  // Like SSL above: written only when it differs, so a release does not depend on a write that
+  // changes nothing. Verified by a read either way.
+  const unverified = rest => Object.entries(plan.postgrest).find(([name, expected]) => rest[name] !== expected)?.[0]
+  if (unverified(await request('GET', '/postgrest'))) {
+    await request('PATCH', '/postgrest', plan.postgrest)
+    const name = unverified(await request('GET', '/postgrest'))
+    if (name) throw new Error(`Data API setting not verified: ${name}`)
   }
-  await provisionMember({ ref: plan.ref, passwordHash: env.MEMBER_PASSWORD_HASH, request, fetchImpl })
+  await provisionMember({ ref: plan.ref, passwordHash: env.MEMBER_PASSWORD_HASH, request, fetchImpl, retry })
   return { environment, verified: true, notOffered }
 }
 
