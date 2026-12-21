@@ -42,3 +42,19 @@ Technical decisions a session settled alone, with the alternatives it weighed.
   one try. Every value is still proven by a read, so nothing is accepted that was refused before.
 - Not changed: the FTP login check that stopped attempts 1 and 2 of the same run. It already tries three times,
   and those failures were the path from single GitHub runners to the web host.
+
+## 2026-12-21 - vite 8.3.5 -> 8.3.8 for GHSA-p4f5-76q4-ffq7, with only the lockfile entries the bump needs
+
+- Chosen: raise the dev dependency floor to `vite ^8.3.8` and move the lock to vite 8.3.8, rolldown 1.2.19
+  (and its 15 platform bindings, plus the `wasm32-wasi` binding it now lists), `@oxc-project/types` 0.156.0,
+  postcss 8.5.35, source-map-js 1.3.0, `@napi-rs/wasm-runtime` 1.2.6, `@tybys/wasm-util` 0.10.5. This clears
+  the critical "network-exposed dev server permits remote code execution" advisory (affects >=8.3.0 <8.3.7,
+  published 2026-12-16). vite is build tooling only; nothing of it ships to customers.
+- Alternatives: `vite ^8.4.5` (what a plain `npm install vite@^8.3.8` resolved to, a minor release);
+  keep `^8.0.12` and move only the lock; an `overrides` pin.
+- Why: 8.3.8 is the smallest patch release that is not affected; 8.4 is a feature release this alarm does not
+  need. The floor goes up so a regenerated lock can never fall back into the affected range. npm 11.6.2 on the
+  Windows work PC again dropped the optional `@emnapi/core` / `@emnapi/runtime` 1.11.3 entries (which
+  `@tailwindcss/oxide-wasm32-wasi` needs) and added `peer` flags to ~30 unrelated entries; both were put back
+  from the old lock so only the vite chain moves. Checked: `npm audit` 0 critical / 0 high, `npm ci`,
+  `npm run build` and `vitest run` (404 passed) on the result.
