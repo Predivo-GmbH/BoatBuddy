@@ -1,0 +1,131 @@
+name: Retry a deploy the web host did not answer
+
+# WHY. Since 17.12.2026 the web host (Metanet, tertia.sui-inter.net) now and then does not answer some of GitHub's
+# runner machines at all: port 21 times out (curl 28) on every try from that machine, while the next machine connects
+# in milliseconds. The public probe "Can GitHub reach the web host" (Predivo-GmbH/fleet-probes) fails 1 run in 10 to
+# 1 in 5 since then. BoatBuddy is a public repository and must deploy from GitHub-hosted machines (SR-SUP-08), so a
+# deploy that draws such a machine goes red, and until now it stayed red until a session re-ran it
+# (50849672920 on 21.12: three dropped machines in a row; release 50953044562 on 22.12). Retrying on the SAME machine
+# never helps, which is why deploy.yml's own pre-flight gives up after three tries. A re-run draws a NEW machine.
+#
+# WHAT. When a Deploy run of main has failed, and its only failed job is the deploy job of its lane (deploy-staging on
+# a push, deploy on a release) at its FTP pre-flight "Verify FTP credentials (fail fast on a stale secret)" with
+# "FTP connection failed (curl exit 28)", re-run that run's failed jobs - at most twice per run (after attempts 1
+# and 2). The pre-flight is the deploy job's first step, so nothing was built, migrated or uploaded: the re-run repeats
+# exactly what already ran green up to there. It ships nothing new: same commit, same inputs, and deploy.yml's own
+# gates and staging check decide again. It never fires for a wrong password (curl 67), any other step, or any other job.
+#
+# TWO TRIGGERS. `workflow_run` sees a push run and a release pressed by a person. It does NOT see the releases
+# release-when-green.yml dispatches: GitHub starts no workflow_run for a run the workflow token started (measured
+# 22.12: no "Release when staging is green" run followed release 50953044562). So a schedule also looks at the newest
+# release of main every 20 minutes, inside a 3-hour window.
+#
+# NEVER BACKWARDS. It does not re-run when a newer Deploy run of the same kind (push, or release) already exists, nor
+# when main has moved on past the commit by anything that is not documentation: the newer commit ships through its
+# own staging run and release, and re-running the older one afterwards would put the older commit back on the site.
+#
+# STOP IT: disable this workflow (`gh workflow disable retry-unreachable-host.yml`). Nothing else depends on it.
+
+on:
+  workflow_run:
+    workflows: ['Deploy']
+    types: [completed]
+  schedule:
+    - cron: '7,27,47 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: boatbuddy-retry-unreachable-host-${{ github.event.workflow_run.id || 'schedule' }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    permissions:
+      contents: read
+      actions: write # Re-run the failed jobs of the Deploy run that failed (POST .../rerun-failed-jobs).
+    if: >-
+      github.event_name == 'schedule' || (
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt < 3 &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    # GitHub-hosted like every BoatBuddy job (public repository, SR-SUP-08). A few GitHub API reads and one re-run.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Re-run on a fresh machine if the web host did not answer this one
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          set -f # file names from the compare below are words, never globs
+          if [ -z "$RUN_ID" ]; then
+            # Schedule: the newest release of main, if it failed and started less than 3 hours ago.
+            RUN_ID=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=main&event=workflow_dispatch&per_page=1" \
+              --jq '.workflow_runs[0] | select(.conclusion == "failure" and ((now - (.created_at | fromdateiso8601)) < 10800)) | .id')
+            if [ -z "$RUN_ID" ]; then echo "The newest release of main is not a recent failure - nothing to do."; exit 0; fi
+          fi
+          # Re-read the run now: the event may be minutes old, and another retry may already have started it again.
+          RUN=$(gh api "repos/$REPO/actions/runs/$RUN_ID" \
+            --jq '{status, conclusion, event, head_branch, head_sha, run_attempt, workflow_id, same_repo: (.head_repository.full_name == .repository.full_name)}')
+          for k in status conclusion event head_branch head_sha run_attempt workflow_id same_repo; do
+            printf -v "R_$k" '%s' "$(jq -r ".$k" <<<"$RUN")"
+          done
+          if [ "$R_status" != completed ] || [ "$R_conclusion" != failure ] || [ "$R_head_branch" != main ] \
+             || [ "$R_same_repo" != true ] || [ "$R_run_attempt" -ge 3 ]; then
+            echo "Run $RUN_ID is $R_status/$R_conclusion on $R_head_branch, attempt $R_run_attempt - not mine to re-run."; exit 0
+          fi
+          case "$R_event" in
+            push) LANE_JOB=deploy-staging ;;
+            workflow_dispatch) LANE_JOB=deploy ;;
+            *) echo "Not a deploy lane ($R_event) - nothing to do."; exit 0 ;;
+          esac
+          PREFLIGHT='Verify FTP credentials (fail fast on a stale secret)'
+
+          # 1. The only failed job is the lane's deploy job, and its only failed step is the FTP pre-flight.
+          FAILED_JOBS=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "failure")] | map({id, name, steps: [.steps[] | select(.conclusion == "failure") | .name]})')
+          if [ "$(jq 'length' <<<"$FAILED_JOBS")" != 1 ] || [ "$(jq -r '.[0].name' <<<"$FAILED_JOBS")" != "$LANE_JOB" ]; then
+            echo "Failed jobs are not exactly '$LANE_JOB': $(jq -c 'map(.name)' <<<"$FAILED_JOBS") - not a host drop, no re-run."; exit 0
+          fi
+          if [ "$(jq -c '.[0].steps' <<<"$FAILED_JOBS")" != "$(jq -cn --arg s "$PREFLIGHT" '[$s]')" ]; then
+            echo "'$LANE_JOB' failed at $(jq -c '.[0].steps' <<<"$FAILED_JOBS"), not only at the FTP pre-flight - no re-run."; exit 0
+          fi
+          JOB_ID=$(jq -r '.[0].id' <<<"$FAILED_JOBS")
+
+          # 2. It failed because the host did not answer (curl 28), not because the login was refused (curl 67).
+          # curl, not `gh api`: newer gh refuses to write a log that holds terminal colour codes (measured 22.12).
+          curl -fsSL --retry 3 --max-time 60 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            -o job.log "https://api.github.com/repos/$REPO/actions/jobs/$JOB_ID/logs"
+          if ! grep -q 'FTP connection failed (curl exit 28)' job.log; then
+            echo "The pre-flight did not end on curl 28 (host not answering) - a credential or other fault, no re-run."; exit 0
+          fi
+
+          # 3. Never backwards: no newer Deploy run of the same kind on main ...
+          NEWER=$(gh api "repos/$REPO/actions/workflows/$R_workflow_id/runs?branch=main&event=$R_event&per_page=20" \
+            --jq "[.workflow_runs[] | select(.id > $RUN_ID)] | length")
+          if [ "$NEWER" != 0 ]; then
+            echo "A newer $R_event run of Deploy exists - it supersedes run $RUN_ID, no re-run."; exit 0
+          fi
+          # ... and main has not moved past this commit by anything but documentation (deploy.yml's push paths-ignore).
+          MAIN_SHA=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          if [ "$MAIN_SHA" != "$R_head_sha" ]; then
+            CHANGED=$(gh api "repos/$REPO/compare/$R_head_sha...$MAIN_SHA" --jq '.status + " " + ([.files[].filename] | join(" "))')
+            set -- $CHANGED
+            if [ "$1" != ahead ]; then echo "main is not simply ahead of $R_head_sha ($1) - no re-run."; exit 0; fi
+            shift
+            for f in "$@"; do
+              case "$f" in
+                *.md|docs/*|LICENSE|.gitignore) ;;
+                *) echo "main moved past $R_head_sha with $f - the newer commit ships on its own, no re-run."; exit 0 ;;
+              esac
+            done
+          fi
+
+          echo "::notice::Deploy run $RUN_ID (attempt $R_run_attempt): the web host did not answer the GitHub machine at the FTP pre-flight (curl 28). Nothing was deployed. Re-running its failed jobs on a fresh machine."
+          gh run rerun "$RUN_ID" --failed -R "$REPO"

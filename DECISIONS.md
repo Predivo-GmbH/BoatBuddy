@@ -72,3 +72,24 @@ Technical decisions a session settled alone, with the alternatives it weighed.
   and added `peer` flags to unrelated entries (same as 2026-12-21), so the two entries were edited by hand
   with the registry's own tarball URLs and integrity hashes. An override would outlive its reason; a jsdom
   bump moves far more than this alarm needs. Checked: `npm audit --package-lock-only` 0 critical / 0 high.
+
+## 2026-12-22 - deploys the web host did not answer: re-run on a fresh GitHub machine, automatically
+
+- Chosen: a new workflow `.github/workflows/retry-unreachable-host.yml`. When a Deploy run of main fails ONLY in the
+  lane's deploy job (`deploy-staging` on a push, `deploy` on a release), ONLY at its first step "Verify FTP credentials
+  (fail fast on a stale secret)", and the log says "FTP connection failed (curl exit 28)", it re-runs the run's failed
+  jobs - at most twice per run. It never re-runs when a newer Deploy run of the same kind exists, or when main moved
+  past the commit with anything but documentation (so it can never put an older commit back on the site). Triggered by
+  `workflow_run` (push runs, releases a person pressed) and by a schedule every 20 minutes (the releases
+  release-when-green dispatches: GitHub starts no `workflow_run` for a run the workflow token started, measured
+  22.12 on release 50953044562).
+- Alternatives: (a) keep re-running by hand from a session each time (what happened 12.12 and 17.-22.12); (b) a
+  second copy of the ~440-line deploy job as a fallback job on a fresh machine; (c) a longer connect timeout or more
+  in-step retries; (d) uploading from a self-hosted machine; (e) asking Metanet why their host drops some GitHub
+  addresses.
+- Why: since 17.12 the web host does not answer 1 in 10 to 1 in 5 GitHub machines at all (fleet-probes), and a
+  re-run draws a new machine, which is exactly what made 50849672920 green (attempt 4). (b) duplicates the release
+  path; (c) does not help, the connection never opens from a dropped machine; (d) is forbidden for a public repo
+  (SR-SUP-08); (e) is a message to an outside company, outside what a worker may send. The pre-flight is the deploy
+  job's first step, so a failure there changed nothing, and a re-run repeats only what the run had already decided
+  to ship.
