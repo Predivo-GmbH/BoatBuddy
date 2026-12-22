@@ -54,7 +54,7 @@ jobs:
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
     # GitHub-hosted like every BoatBuddy job (public repository, SR-SUP-08). A few GitHub API reads and one re-run.
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Re-run on a fresh machine if the web host did not answer this one
         env:
@@ -106,26 +106,53 @@ jobs:
             echo "The pre-flight did not end on curl 28 (host not answering) - a credential or other fault, no re-run."; exit 0
           fi
 
-          # 3. Never backwards: no newer Deploy run of the same kind on main ...
-          NEWER=$(gh api "repos/$REPO/actions/workflows/$R_workflow_id/runs?branch=main&event=$R_event&per_page=20" \
-            --jq "[.workflow_runs[] | select(.id > $RUN_ID)] | length")
-          if [ "$NEWER" != 0 ]; then
-            echo "A newer $R_event run of Deploy exists - it supersedes run $RUN_ID, no re-run."; exit 0
-          fi
-          # ... and main has not moved past this commit by anything but documentation (deploy.yml's push paths-ignore).
-          MAIN_SHA=$(gh api "repos/$REPO/commits/main" --jq .sha)
-          if [ "$MAIN_SHA" != "$R_head_sha" ]; then
-            CHANGED=$(gh api "repos/$REPO/compare/$R_head_sha...$MAIN_SHA" --jq '.status + " " + ([.files[].filename] | join(" "))')
-            set -- $CHANGED
-            if [ "$1" != ahead ]; then echo "main is not simply ahead of $R_head_sha ($1) - no re-run."; exit 0; fi
-            shift
-            for f in "$@"; do
-              case "$f" in
-                *.md|docs/*|LICENSE|.gitignore) ;;
-                *) echo "main moved past $R_head_sha with $f - the newer commit ships on its own, no re-run."; exit 0 ;;
-              esac
-            done
-          fi
+          # 3. Never backwards. `superseded` prints why and succeeds when a retry could put an older commit back; it fails
+          # closed: anything it cannot confirm counts as superseded.
+          superseded() {
+            # The run list is read UNFILTERED and narrowed here: GitHub has answered filtered lists (branch=, event=)
+            # partially or empty (scripts/release-when-green.mjs). The run itself must be in it - positive confirmation.
+            local runs main why
+            runs=$(gh api "repos/$REPO/actions/workflows/$R_workflow_id/runs?per_page=100" \
+              | jq --arg ev "$R_event" '[.workflow_runs[] | select(.event == $ev and .head_branch == "main") | .id]')
+            if ! jq -e --argjson id "$RUN_ID" 'index($id) != null' <<<"$runs" >/dev/null; then
+              echo "Run $RUN_ID is not among the newest Deploy runs read - cannot confirm it is the newest of its lane."; return 0
+            fi
+            if [ "$(jq --argjson id "$RUN_ID" '[.[] | select(. > $id)] | length' <<<"$runs")" != 0 ]; then
+              echo "A newer $R_event run of Deploy exists - it supersedes run $RUN_ID."; return 0
+            fi
+            # main has not moved past this commit by anything but documentation (deploy.yml's push paths-ignore). Same
+            # fail-closed rules as filesOfCompare in scripts/release-when-green.mjs: only "ahead", a file list that is
+            # there and under GitHub's 300-file cap, and both sides of a rename.
+            main=$(gh api "repos/$REPO/commits/main" --jq .sha)
+            [ "$main" = "$R_head_sha" ] && return 1
+            why=$(gh api "repos/$REPO/compare/$R_head_sha...$main" | jq -r '
+              if .status != "ahead" then "main is not simply ahead of this commit (\(.status))"
+              elif (.files | type) != "array" or (.files | length) == 0 then "the comparison lists no files"
+              elif (.files | length) >= 300 then "the comparison may be cut off at 300 files"
+              else ([.files[] | .filename, (.previous_filename // empty)]
+                    | map(select(test("(\\.md$)|(^docs/)|(^LICENSE$)|(^\\.gitignore$)") | not))
+                    | if length > 0 then "main moved past this commit with \(.[0])" else "" end)
+              end')
+            if [ -n "$why" ]; then echo "$why - the newer commit ships on its own."; return 0; fi
+            return 1
+          }
+          if WHY=$(superseded); then echo "$WHY No re-run."; exit 0; fi
 
           echo "::notice::Deploy run $RUN_ID (attempt $R_run_attempt): the web host did not answer the GitHub machine at the FTP pre-flight (curl 28). Nothing was deployed. Re-running its failed jobs on a fresh machine."
           gh run rerun "$RUN_ID" --failed -R "$REPO"
+
+          # 4. Close the last race. A newer run created in the seconds between the check and the re-run holds the deploy
+          # slot, so the re-run would wait behind it and then put the older commit back. While the re-run has not
+          # started, check again and cancel it if it is superseded now. A re-run that already runs is left alone: a newer
+          # run waits behind it and ships last.
+          for i in 1 2 3 4 5 6; do
+            sleep 10
+            STATUS=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .status)
+            case "$STATUS" in in_progress|completed) echo "The re-run is $STATUS."; exit 0 ;; esac
+            if WHY=$(superseded); then
+              echo "::warning::$WHY Cancelling the re-run of $RUN_ID before it starts."
+              gh run cancel "$RUN_ID" -R "$REPO"
+              exit 0
+            fi
+          done
+          echo "The re-run is still $STATUS after a minute and nothing newer is waiting - left to run."
