@@ -58,3 +58,17 @@ Technical decisions a session settled alone, with the alternatives it weighed.
   `@tailwindcss/oxide-wasm32-wasi` needs) and added `peer` flags to ~30 unrelated entries; both were put back
   from the old lock so only the vite chain moves. Checked: `npm audit` 0 critical / 0 high, `npm ci`,
   `npm run build` and `vitest run` (404 passed) on the result.
+
+## 2026-12-22 - parse5 8.0.1 -> 8.1.1 for GHSA-wp8c-jm64-5g84, lockfile only
+
+- Chosen: move only the lock: parse5 8.0.1 -> 8.1.1 (the first patched release) and its one dependency
+  entities 8.0.0 -> 9.0.0 (parse5 8.1.1 asks for `entities ^9.0.0`; nothing else in the tree uses entities).
+  Clears the high "parse5: denial of service through incorrect low-surrogate pairing" advisory (>=7.0.0 <8.1.1)
+  that `npm audit` now reports for BoatBuddy main. parse5 reaches the tree only through jsdom (dev, the test
+  environment); nothing of it ships to customers.
+- Alternatives: an `overrides` pin `parse5 >=8.1.1`; a plain `npm update parse5`; raising jsdom.
+- Why: jsdom 29.1.1 already accepts `parse5 ^8.0.1`, so 8.1.1 is inside its range and no manifest change is
+  needed. `npm update` with npm 11.6.2 on the Windows work PC again dropped the optional `@emnapi/core` entry
+  and added `peer` flags to unrelated entries (same as 2026-12-21), so the two entries were edited by hand
+  with the registry's own tarball URLs and integrity hashes. An override would outlive its reason; a jsdom
+  bump moves far more than this alarm needs. Checked: `npm audit --package-lock-only` 0 critical / 0 high.
