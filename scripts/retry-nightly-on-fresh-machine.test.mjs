@@ -17,7 +17,8 @@ const jobsWith = (steps, extra = []) => [
 const JOBS = jobsWith([ALIVE])
 // The step's own source is echoed into the log first; it must never count as a try.
 const ECHO = '\u001b[36;1m  echo "::warning::Staging check attempt $i/6 got HTTP $STATUS - retrying in 15s..."\u001b[0m\n'
-const logOf = (codes) => ECHO + codes.map((code, i) => `2026-12-23T02:59:43.9443637Z ##[warning]Staging check attempt ${i + 1}/6 got HTTP ${code} - retrying in 15s...`).join('\n')
+const line = (number, code, total = 6) => `2026-12-23T02:59:43.9443637Z ##[warning]Staging check attempt ${number}/${total} got HTTP ${code} - retrying in 15s...`
+const logOf = (codes) => ECHO + codes.map((code, i) => line(i + 1, code)).join('\n')
 const SILENT = logOf(Array(6).fill('000000'))
 
 test('the log counts only when all six tries got no answer at all', () => {
@@ -26,6 +27,8 @@ test('the log counts only when all six tries got no answer at all', () => {
   assert.equal(hostNeverAnswered(logOf(['000000', '000000', '500', '000000', '000000', '000000'])), false, 'one real answer')
   assert.equal(hostNeverAnswered(logOf(Array(6).fill('401'))), false, 'a refused password')
   assert.equal(hostNeverAnswered(logOf(Array(5).fill('000000'))), false, 'a log cut short')
+  assert.equal(hostNeverAnswered([1, 2, 4, 4, 5, 6].map((n) => line(n, '000')).join('\n')), false, 'try 3 missing, 4 twice')
+  assert.equal(hostNeverAnswered([1, 2, 3, 4, 5, 6].map((n) => line(n, '000', n === 6 ? 7 : 6)).join('\n')), false, 'two totals')
   assert.equal(hostNeverAnswered(ECHO), false, 'only the echoed source')
   assert.equal(hostNeverAnswered(''), false)
 })
@@ -50,15 +53,17 @@ test('only a first-attempt nightly of main that failed at that one check qualifi
 })
 
 test('a re-run never gets in the way of another Deploy run', () => {
-  const me = { id: RUN.id, status: 'completed' }
+  const me = RUN
   assert.equal(inTheWay(RUN, [me, { id: RUN.id - 1, status: 'completed' }]), null)
   assert.match(inTheWay(RUN, [{ id: RUN.id + 1, status: 'completed' }, me]), /newer/)
   assert.match(inTheWay(RUN, [me, { id: RUN.id - 1, status: 'in_progress' }]), /in_progress/)
   assert.match(inTheWay(RUN, []), /does not contain/)
+  assert.match(inTheWay(RUN, [{ ...RUN, run_attempt: 2, status: 'in_progress', conclusion: null }]), /attempt 2, in_progress/)
+  assert.match(inTheWay(RUN, [{ ...RUN, run_attempt: 2 }]), /attempt 2, completed\/failure/)
 })
 
 /** A GitHub that answers from fixtures and records what was sent. */
-function fakeGitHub({ log = SILENT, second = RUN, runs = [{ id: RUN.id, status: 'completed' }] } = {}) {
+function fakeGitHub({ log = SILENT, second = RUN, runs = [RUN] } = {}) {
   const sent = []
   let reads = 0
   const api = async (path, { method = 'GET' } = {}) => {
@@ -82,7 +87,9 @@ test('nothing is sent when anything speaks against it, or a read fails', async (
   for (const world of [
     { log: logOf(Array(6).fill('500')) },
     { second: { ...RUN, run_attempt: 2, status: 'queued', conclusion: null } }, // a person was faster
-    { runs: [{ id: RUN.id + 5, status: 'queued' }, { id: RUN.id, status: 'completed' }] },
+    { runs: [{ id: RUN.id + 5, status: 'queued' }, RUN] },
+    { runs: [{ ...RUN, run_attempt: 2, status: 'in_progress', conclusion: null }] }, // the two last reads disagree
+    { runs: [{ ...RUN, run_attempt: 2 }] }, // a person's re-run has already failed too
     { runs: [] },
   ]) {
     const { api, sent } = fakeGitHub(world)

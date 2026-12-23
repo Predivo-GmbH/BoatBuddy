@@ -17,11 +17,11 @@ export const NIGHTLY_JOB = 'gate-e2e'
 export const ALIVE_STEP = /^Verify \S+ is alive \(catches \.htaccess errors\)$/
 const ATTEMPT_LINE = /##\[warning\]Staging check attempt (\d+)\/(\d+) got HTTP (\d+) /g
 
-/** True only when every one of the step's tries is in the log and none of them got any HTTP answer (curl prints 000). */
+/** True only when the log holds each of the step's tries exactly once, in order, and none got an HTTP answer (000). */
 export function hostNeverAnswered(log) {
   const tries = [...String(log).matchAll(ATTEMPT_LINE)]
-  if (tries.length === 0 || tries.length !== Number(tries[0][2])) return false
-  return tries.every(([, , , code]) => /^0+$/.test(code))
+  return tries.length > 0 && tries.every(([, number, total, code], index) =>
+    Number(number) === index + 1 && Number(total) === tries.length && /^0+$/.test(code))
 }
 
 /** Why this run is not a nightly that failed only because its machine got no answer; null when it is one. */
@@ -45,10 +45,15 @@ export function notAHostDrop(run, jobs) {
  * Why a re-run would get in the way of another Deploy run; null when it would not. The nightly shares its queue with
  * staging deploys, and GitHub keeps one waiting run per queue: a re-run sent while one runs and one waits would push the
  * waiting deploy out. A newer run may also have changed the staging site this commit's tests were written for.
- * Fails closed: the run itself must be in the list, or the list cannot be trusted.
+ * Fails closed: the list must show the run itself as the same failed first attempt. If it is missing, or somebody has
+ * just started it again, nothing is sent.
  */
 export function inTheWay(run, recentRuns) {
-  if (!recentRuns.some((other) => other.id === run.id)) return 'the list of Deploy runs does not contain this run'
+  const listed = recentRuns.find((other) => other.id === run.id)
+  if (!listed) return 'the list of Deploy runs does not contain this run'
+  if (listed.status !== 'completed' || listed.conclusion !== 'failure' || listed.run_attempt !== 1) {
+    return `the list of Deploy runs shows it as attempt ${listed.run_attempt}, ${listed.status}/${listed.conclusion}`
+  }
   const newer = recentRuns.find((other) => other.id > run.id)
   if (newer) return `a newer Deploy run exists (${newer.id})`
   const going = recentRuns.find((other) => other.id !== run.id && other.status !== 'completed')
