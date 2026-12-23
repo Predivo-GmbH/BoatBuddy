@@ -72,3 +72,16 @@ Technical decisions a session settled alone, with the alternatives it weighed.
   and added `peer` flags to unrelated entries (same as 2026-12-21), so the two entries were edited by hand
   with the registry's own tarball URLs and integrity hashes. An override would outlive its reason; a jsdom
   bump moves far more than this alarm needs. Checked: `npm audit --package-lock-only` 0 critical / 0 high.
+
+## 2026-12-23 - es-toolkit 1.47.0 -> 1.53.1 for GHSA-mc5p-3gj7-h877, lockfile only
+
+- Chosen: move only the lock entry of es-toolkit to 1.53.1, the first patched release. Clears the high advisory
+  "es-toolkit compat template compiles attacker-controlled options into executable source" (>=1.26.0 <1.53.1,
+  published 2026-12-22) that the fleet dependency audit reported for BoatBuddy main on 2026-12-23. es-toolkit has
+  no dependencies of its own, so nothing else moves.
+- It reaches the tree only through recharts (the finance charts), so unlike vite and parse5 it is a runtime
+  dependency.
+- Alternatives: 1.53.2 or 1.54.0 (newer than the fix needs); an `overrides` pin; raising recharts.
+- Why: recharts already accepts `es-toolkit ^1.39.3`, so 1.53.1 is inside its range and no manifest change is
+  needed. An override would outlive its reason. The entry was edited by hand with the registry's own tarball URL
+  and integrity hash, because npm 11.6.2 on Windows rewrites unrelated entries (see 2026-12-21).
