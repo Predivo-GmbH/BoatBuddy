@@ -85,3 +85,15 @@ Technical decisions a session settled alone, with the alternatives it weighed.
 - Why: recharts already accepts `es-toolkit ^1.39.3`, so 1.53.1 is inside its range and no manifest change is
   needed. An override would outlive its reason. The entry was edited by hand with the registry's own tarball URL
   and integrity hash, because npm 11.6.2 on Windows rewrites unrelated entries (see 2026-12-21).
+
+## 2026-12-23 - a nightly the web host did not answer runs once more on a fresh GitHub machine
+
+- Chosen: `.github/workflows/retry-nightly.yml` with `scripts/retry-nightly-on-fresh-machine.mjs`. When the nightly
+  Deploy run of main failed only in `gate-e2e`, only at "Verify staging is alive", and all six tries got no HTTP
+  answer (000), its failed job is re-run once. Not when another Deploy run is going or a newer one exists.
+- Alternatives: the wider retry of pull request 64 (also staging deploys and production releases); more or longer
+  tries inside the step; a session re-running it by hand each time (19.12, 23.12).
+- Why: the web host has ignored some of GitHub's machines since 17.12, and only another machine helps, so waiting
+  longer in the step does not. The nightly deploys nothing, so repeating it cannot put an older commit on a site: that
+  open question is what holds pull request 64, and it stays open for the two deploy lanes. Once, not more: a host that
+  is really down must stay red.

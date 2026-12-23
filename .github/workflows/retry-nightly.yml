@@ -1,0 +1,47 @@
+name: Retry a nightly the web host did not answer
+
+# Since 17.12.2026 the web host now and then does not answer some of GitHub's machines at all. When the nightly's
+# gate-e2e draws one, it goes red against a staging site that is up (19.12 and 23.12). This repeats that failed job
+# once, on a fresh machine. The whole decision, and why it covers only the nightly, is in
+# scripts/retry-nightly-on-fresh-machine.mjs. It never touches a staging deploy or a production release.
+#
+# STOP IT: disable this workflow (`gh workflow disable retry-nightly.yml`). Nothing else depends on it.
+
+on:
+  workflow_run:
+    workflows: ['Deploy']
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: boatbuddy-retry-nightly
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    permissions:
+      contents: read
+      actions: write # Re-run the failed job of the nightly (POST .../rerun-failed-jobs).
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    # GitHub-hosted like every BoatBuddy job (public repository, SR-SUP-08). A few GitHub reads and one re-run.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Run the failed job again on a fresh machine, if the host never answered this one
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/retry-nightly-on-fresh-machine.mjs
