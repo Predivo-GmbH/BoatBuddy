@@ -86,6 +86,8 @@ test('any real answer keeps the run on its machine: green with a later 200, else
 
 test('only the nightly has spare machines, two of them, and the last one has no successor', () => {
   assert.match(job('gate-e2e'), /\n {6}NEXT_MACHINE_FOLLOWS: \$\{\{ github\.event_name == 'schedule' \}\}\n/)
+  // Without this output a silent host would leave the first job green, both spare jobs skipped and no test run.
+  assert.ok(job('gate-e2e').includes('\n    outputs:\n      host_silent: ${{ steps.alive.outputs.host_silent }}\n'), 'gate-e2e must export host_silent')
   for (const [name, before, follows] of [
     ['gate-e2e-machine-2', 'gate-e2e', 'true'],
     ['gate-e2e-machine-3', 'gate-e2e-machine-2', 'false'],
