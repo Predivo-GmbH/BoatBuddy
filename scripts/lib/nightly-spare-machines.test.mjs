@@ -70,7 +70,10 @@ test('no answer at all is red on a release and on the last machine', () => {
   assert.match(log, /::error::The web host did not answer/)
 })
 
-test('one real answer that is not 200 is red at once, never handed over', () => {
+test('any real answer keeps the run on its machine: green with a later 200, else red, never handed over', () => {
+  const recovered = run(['000', '500', '200'], 'true')
+  assert.equal(recovered.status, 0, recovered.log)
+  assert.equal(recovered.output, '')
   for (const code of ['500', '401', '403']) {
     for (const codes of [Array(6).fill(code), ['000', '000', code, '000', '000', '000']]) {
       const { status, output, log } = run(codes, 'true')

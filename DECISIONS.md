@@ -90,12 +90,14 @@ Technical decisions a session settled alone, with the alternatives it weighed.
 
 - Chosen: two spare jobs in `deploy.yml`, `gate-e2e-machine-2` and `gate-e2e-machine-3`, with the same steps as
   `gate-e2e` (one YAML anchor). They run only on the nightly, and only when all six tries of "Verify staging is alive"
-  got no HTTP answer at all. A wrong status or a failed test is red at once. The last machine has no successor, so a
-  host that is really down still turns the nightly red. On a release `gate-e2e` fails exactly as before.
+  got no HTTP answer at all. Any HTTP answer keeps the run on its machine, which then needs a 200 within the six tries,
+  as before. The last machine has no successor, so a host that is really down still turns the nightly red. On a release
+  `gate-e2e` fails exactly as before.
 - Alternatives: a re-run sent from outside the run (pull requests 64 and 66: their reviews found it could push out a
   waiting staging deploy); one reusable workflow for the steps (it renames the job that the release gate and the guards
   read); more tries on the same machine (they never help); one spare machine (19.12 needed the third).
-- Why here and not in the project template: BoatBuddy must use GitHub's own machines (SR-SUP-08), and only some of
-  those get no answer from the web host.
+- Why: BoatBuddy must use GitHub's own machines (SR-SUP-08), and only some of those get no answer from the web host.
+  The canonical template carries the same shape as an opt-in for a project with a nightly (project-starter,
+  `deploy-supabase-staged.yml.template`), so the two do not drift apart.
 - Not covered: the staging deploy and the production release. Their upload jobs still go red on such a machine and need
   a re-run by hand (pull request 64).

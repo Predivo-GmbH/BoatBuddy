@@ -807,7 +807,7 @@ jobs:
           for i in 1 2 3 4 5 6; do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -u "${{ secrets.STAGING_HTPASSWD_USER }}:${{ secrets.STAGING_HTPASSWD_PASS }}" https://staging.boatbuddy.predivo.ch --max-time 30 || echo 000)
             if [ "$STATUS" = "200" ]; then echo "Staging health check passed (HTTP $STATUS, attempt $i)"; exit 0; fi
-            # Only zeros = no HTTP answer at all. Anything else is an answer, and one answer makes this a real finding.
+            # Only zeros = no HTTP answer at all. Anything else is an answer: this machine reaches the host, so none follows.
             case "$STATUS" in *[!0]*) ANSWERED=yes ;; esac
             echo "::warning::Staging check attempt $i/6 got HTTP $STATUS - retrying in 15s..."
             sleep 15
@@ -853,11 +853,13 @@ jobs:
   # never helps, so the same steps run on a fresh one, twice at most:
   #   - only on the nightly (schedule), which deploys nothing. A release never gets here: gate-e2e fails there as
   #     before, and `deploy` needs gate-e2e itself;
-  #   - only when all six tries got no answer. A wrong status or a failed test is red at once;
+  #   - only when all six tries got no answer. Any HTTP answer keeps the run on its machine, which then needs a 200
+  #     within the six tries, as before; a failed test is red;
   #   - the last machine has no successor, so a host that is really down still turns the nightly red;
   #   - inside this run, not as a re-run sent from outside: the run keeps its place in the queue, so no waiting
   #     staging deploy can be pushed out (the reviews on pull requests 64 and 66).
-  # Guard: scripts/lib/nightly-spare-machines.test.mjs.
+  # Guard: scripts/lib/nightly-spare-machines.test.mjs. Same shape in the canonical template, on its job e2e-staging:
+  # project-starter .github/workflows/deploy-supabase-staged.yml.template.
   # ===========================================================================
   gate-e2e-machine-2:
     needs: gate-e2e
