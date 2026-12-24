@@ -5,6 +5,7 @@ import { stagingKeys, STAGING_API } from '../../scripts/lib/staging-member.mjs'
 // @ts-expect-error Node .mjs fixture helper has no declaration file
 import { MEMBER_ID } from '../../scripts/lib/provision-member.mjs'
 import { signInMember } from '../member-session'
+import { reportedInTime } from '../reported-in-time'
 
 // THE CUSTOMER ERROR NOTICE ON THE DEPLOYED STAGING SITE (Roger 08.11.2026; contract
 // C:/Business/Audits/CONTRACT-customer-error-message-2026-11-08.md, release step "prove on staging":
@@ -39,16 +40,17 @@ async function referenceShown(page: Page, scope: ReturnType<Page['locator']>) {
 }
 
 test.describe('Staging — the customer error notice', () => {
+  // Room for three tries of the report on a slow database.
+  test.describe.configure({ timeout: 90_000 })
+
   test('a failed sign-in (planted 503) is reported and its reference is a stored row', async ({ page }) => {
     await page.route('**/functions/v1/member-session', route => route.request().method() === 'POST'
       ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: PLANTED }) })
       : route.continue())
-    const report = page.waitForResponse(r => r.url().endsWith('/functions/v1/report-client-error') && r.request().method() === 'POST')
     await page.goto('/dashboard')
     // Never a real password: the planted answer stops the request before it leaves the browser.
     await page.getByLabel('Passwort').fill('planted-error-not-a-password')
-    await page.getByRole('button', { name: 'Weiter' }).click()
-    expect((await report).status()).toBe(200)
+    await reportedInTime(page, () => page.getByRole('button', { name: 'Weiter' }).click())
     const reference = await referenceShown(page, page.getByRole('alert'))
     const row = await storedRow(reference)
     expect(row).toMatchObject({ reference, area: 'signin', screen: 'anmeldung', action: 'memberSession', status: 503, user_id: null })
@@ -61,9 +63,7 @@ test.describe('Staging — the customer error notice', () => {
     await signInMember(page)
     await page.route('**/rest/v1/boot_stats*', route =>
       route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: PLANTED }) }))
-    const report = page.waitForResponse(r => r.url().endsWith('/functions/v1/report-client-error') && r.request().method() === 'POST', { timeout: 30_000 })
-    await page.goto('/nutzung')
-    expect((await report).status()).toBe(200)
+    await reportedInTime(page, () => page.goto('/nutzung'))
     const reference = await referenceShown(page, page.locator('[data-server-error="notified"]'))
     const row = await storedRow(reference)
     expect(row).toMatchObject({ reference, area: 'other', screen: 'nutzung', action: 'daten-laden', user_id: MEMBER_ID })

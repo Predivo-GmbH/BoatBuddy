@@ -101,3 +101,20 @@ Technical decisions a session settled alone, with the alternatives it weighed.
   tests, which run on a push there (Predivo-GmbH/project-starter#19). It has no nightly run of its own.
 - Not covered: the staging deploy and the production release. Their upload jobs still go red on such a machine and need
   a re-run by hand (pull request 64).
+
+## 2026-12-24 - the error report answers with less waiting, and the release test repeats a report that got no answer
+
+- What happened: release run 51501213196 (b20998f) stopped at `e2e/staging/error-notice.spec.ts`. The staging logs show
+  that `report-client-error` started in 22 ms and received both reports, but its database calls were slow: 2.2 + 0.8 +
+  0.8 + 0.3 s on the first try, 4.1 s for the first call alone on the second. The app waits 4 s, then shows the pre-filled
+  mail. In that night's nightly the same four calls took 1.7 s together.
+- Chosen, in the function: Auth is no longer asked about the public key that a signed-out browser sends as its bearer (it
+  is never a user; that call took 0.4 to 0.9 s), and for a signed-in caller the shared counter and the user lookup run at
+  the same time. The caller address is still limited first, before anything else is asked. Limits, the stored row and the
+  answers are unchanged.
+- Chosen, in the test: when the report got no answer at all within the app's 4 s, the test does the step again, three
+  times at most (helper `e2e/reported-in-time.ts`, with its own offline tests). Any answer other than 200 still fails at once, and three silent tries in a row are red.
+- Alternatives: a longer wait in the app (a person would look at a spinner for longer, for a fault of the staging
+  database); running the staging gates after the release tests instead of beside them (it makes every release slower and
+  changes how releases are ordered); one SQL function for all steps (a migration, more than this needs).
+- Not proven: that the staging gates running beside the release caused the slow minute. The timing fits.
