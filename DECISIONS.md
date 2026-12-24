@@ -85,3 +85,19 @@ Technical decisions a session settled alone, with the alternatives it weighed.
 - Why: recharts already accepts `es-toolkit ^1.39.3`, so 1.53.1 is inside its range and no manifest change is
   needed. An override would outlive its reason. The entry was edited by hand with the registry's own tarball URL
   and integrity hash, because npm 11.6.2 on Windows rewrites unrelated entries (see 2026-12-21).
+
+## 2026-12-24 - a nightly the web host did not answer continues on a fresh GitHub machine, inside the same run
+
+- Chosen: two spare jobs in `deploy.yml`, `gate-e2e-machine-2` and `gate-e2e-machine-3`, with the same steps as
+  `gate-e2e` (one YAML anchor). They run only on the nightly, and only when all six tries of "Verify staging is alive"
+  got no HTTP answer at all. Any HTTP answer keeps the run on its machine, which then needs a 200 within the six tries,
+  as before. The last machine has no successor, so a host that is really down still turns the nightly red. On a release
+  `gate-e2e` fails exactly as before.
+- Alternatives: a re-run sent from outside the run (pull requests 64 and 66: their reviews found it could push out a
+  waiting staging deploy); one reusable workflow for the steps (it renames the job that the release gate and the guards
+  read); more tries on the same machine (they never help); one spare machine (19.12 needed the third).
+- Why: BoatBuddy must use GitHub's own machines (SR-SUP-08), and only some of those get no answer from the web host.
+  The canonical template (project-starter, `deploy-supabase-staged.yml.template`) gets the same jobs on its own staging
+  tests, which run on a push there (Predivo-GmbH/project-starter#19). It has no nightly run of its own.
+- Not covered: the staging deploy and the production release. Their upload jobs still go red on such a machine and need
+  a re-run by hand (pull request 64).

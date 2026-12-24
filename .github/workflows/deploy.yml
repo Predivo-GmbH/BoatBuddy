@@ -754,7 +754,13 @@ jobs:
       # not find what install downloaded. The "-x64" suffix is required; a bare "ubuntu24.04"
       # is rejected the same way. Harmless on GitHub-hosted runners, which resolve to it anyway.
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
-    steps:
+      # NIGHTLY ONLY: another machine follows when the web host never answers this one (gate-e2e-machine-2, below).
+      # On a release this is 'false', so a release still goes red here unless these tests really ran and passed.
+      NEXT_MACHINE_FOLLOWS: ${{ github.event_name == 'schedule' }}
+    outputs:
+      host_silent: ${{ steps.alive.outputs.host_silent }}
+    # One list of steps for all three machines (YAML anchor), so they cannot drift apart.
+    steps: &gate-e2e-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
@@ -794,18 +800,32 @@ jobs:
           fi
 
       - name: Verify staging is alive (catches .htaccess errors)
+        id: alive
         run: |
           # Retry loop survives transient curl failures (exit 23 etc.), not just non-200s.
+          ANSWERED=no
           for i in 1 2 3 4 5 6; do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -u "${{ secrets.STAGING_HTPASSWD_USER }}:${{ secrets.STAGING_HTPASSWD_PASS }}" https://staging.boatbuddy.predivo.ch --max-time 30 || echo 000)
             if [ "$STATUS" = "200" ]; then echo "Staging health check passed (HTTP $STATUS, attempt $i)"; exit 0; fi
+            # Only zeros = no HTTP answer at all. Anything else is an answer: this machine reaches the host, so none follows.
+            case "$STATUS" in *[!0]*) ANSWERED=yes ;; esac
             echo "::warning::Staging check attempt $i/6 got HTTP $STATUS - retrying in 15s..."
             sleep 15
           done
-          echo "::error::Staging returned HTTP $STATUS after 6 attempts - likely .htaccess error. Blocking production deploy."
+          if [ "$ANSWERED" = yes ]; then
+            echo "::error::Staging returned HTTP $STATUS after 6 attempts - likely .htaccess error. Blocking production deploy."
+            exit 1
+          fi
+          if [ "$NEXT_MACHINE_FOLLOWS" = true ]; then
+            echo "host_silent=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::The web host did not answer this GitHub machine at all. No test ran here; the next job runs them on a fresh machine."
+            exit 0
+          fi
+          echo "::error::The web host did not answer this GitHub machine at all (6 attempts). Blocking production deploy. If the site is up, re-run the failed jobs: a re-run gets a fresh machine."
           exit 1
 
       - name: Run staging E2E tests
+        if: steps.alive.outputs.host_silent != 'true'
         run: npm run test:e2e:staging
         env:
           STAGING_URL: https://staging.boatbuddy.predivo.ch
@@ -818,13 +838,58 @@ jobs:
           MEMBER_GATE_PASSWORD: ${{ secrets.MEMBER_GATE_PASSWORD }}
 
       - name: Upload test results
-        if: always()
+        if: always() && steps.alive.outputs.host_silent != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: staging-e2e-results
           path: |
             test-results/**/*.json
             playwright-report/
+
+  # ===========================================================================
+  # THE NIGHTLY'S SPARE MACHINES (2026-12-24). Since 17.12.2026 the web host (Metanet) now and then does not answer
+  # some of GitHub's machines at all, while the next machine connects at once. The nightly went red for that on 19.12
+  # (two machines in a row), 23.12 and 24.12 against a staging site that was up. Trying again on the SAME machine
+  # never helps, so the same steps run on a fresh one, twice at most:
+  #   - only on the nightly (schedule), which deploys nothing. A release never gets here: gate-e2e fails there as
+  #     before, and `deploy` needs gate-e2e itself;
+  #   - only when all six tries got no answer. Any HTTP answer keeps the run on its machine, which then needs a 200
+  #     within the six tries, as before; a failed test is red;
+  #   - the last machine has no successor, so a host that is really down still turns the nightly red;
+  #   - inside this run, not as a re-run sent from outside: the run keeps its place in the queue, so no waiting
+  #     staging deploy can be pushed out (the reviews on pull requests 64 and 66).
+  # Guard: scripts/lib/nightly-spare-machines.test.mjs. Same shape in the canonical template, on its job e2e-staging:
+  # project-starter .github/workflows/deploy-supabase-staged.yml.template.
+  # ===========================================================================
+  gate-e2e-machine-2:
+    needs: gate-e2e
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.gate-e2e.outputs.host_silent == 'true' }}
+    concurrency:
+      group: staging-site-${{ github.ref }}
+      cancel-in-progress: false
+    # SR-SUP-08: public repository; GitHub-hosted only. Reviewed 2026-12-24.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+      NEXT_MACHINE_FOLLOWS: 'true'
+    outputs:
+      host_silent: ${{ steps.alive.outputs.host_silent }}
+    steps: *gate-e2e-steps
+
+  gate-e2e-machine-3:
+    needs: gate-e2e-machine-2
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.gate-e2e-machine-2.outputs.host_silent == 'true' }}
+    concurrency:
+      group: staging-site-${{ github.ref }}
+      cancel-in-progress: false
+    # SR-SUP-08: public repository; GitHub-hosted only. Reviewed 2026-12-24.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+      NEXT_MACHINE_FOLLOWS: 'false'
+    steps: *gate-e2e-steps
 
   # ===========================================================================
   # 4. PRODUCTION — only on a manual run with the typed "deploy" confirmation.
