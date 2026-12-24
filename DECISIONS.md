@@ -113,7 +113,9 @@ Technical decisions a session settled alone, with the alternatives it weighed.
   the same time. The caller address is still limited first, before anything else is asked. Limits, the stored row and the
   answers are unchanged.
 - Chosen, in the test: when the report got no answer at all within the app's 4 s, the test does the step again, three
-  times at most (helper `e2e/reported-in-time.ts`, with its own offline tests). Any answer other than 200 still fails at once, and three silent tries in a row are red.
+  times at most (helper `e2e/reported-in-time.ts`, with its own offline tests). An answer the screen could not use (an
+  error, or a 200 without a reference) fails at once, and three silent tries in a row are red. Playwright's own second
+  run is off for these two tests, so a broken answer followed by a good one can no longer pass.
 - Alternatives: a longer wait in the app (a person would look at a spinner for longer, for a fault of the staging
   database); running the staging gates after the release tests instead of beside them (it makes every release slower and
   changes how releases are ordered); one SQL function for all steps (a migration, more than this needs).

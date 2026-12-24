@@ -42,12 +42,18 @@ test('a report without an answer is tried again, and the next one counts', async
 
 test('a report that is never answered fails after the last try', async ({ page }) => {
   const screen = await brokenSignIn(page, ['silent'])
-  await expect(reportedInTime(page, screen.press)).rejects.toThrow(/no usable answer within the app's 4 s/)
+  await expect(reportedInTime(page, screen.press)).rejects.toThrow(/no answer within the app's 4 s/)
   expect(screen.reports()).toBe(TRIES)
 })
 
 test('an error answer fails at once and is never tried again', async ({ page }) => {
   const screen = await brokenSignIn(page, [{ status: 503, json: { error: 'Report not stored' } }, STORED])
-  await expect(reportedInTime(page, screen.press)).rejects.toThrow(/answered with an error/)
+  await expect(reportedInTime(page, screen.press)).rejects.toThrow(/answered, and the screen could not use the answer/)
+  expect(screen.reports()).toBe(1)
+})
+
+test('a 200 without a reference fails at once and is never tried again', async ({ page }) => {
+  const screen = await brokenSignIn(page, [{ status: 200, json: { stored: true } }, STORED])
+  await expect(reportedInTime(page, screen.press)).rejects.toThrow(/answered, and the screen could not use the answer/)
   expect(screen.reports()).toBe(1)
 })

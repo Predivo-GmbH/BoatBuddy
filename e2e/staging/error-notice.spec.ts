@@ -40,8 +40,9 @@ async function referenceShown(page: Page, scope: ReturnType<Page['locator']>) {
 }
 
 test.describe('Staging — the customer error notice', () => {
-  // Room for three tries of the report on a slow database.
-  test.describe.configure({ timeout: 90_000 })
+  // Room for three tries of the report on a slow database. No second run by Playwright on top of
+  // them: it would turn a broken answer followed by a good one into a green release check.
+  test.describe.configure({ timeout: 90_000, retries: 0 })
 
   test('a failed sign-in (planted 503) is reported and its reference is a stored row', async ({ page }) => {
     await page.route('**/functions/v1/member-session', route => route.request().method() === 'POST'
