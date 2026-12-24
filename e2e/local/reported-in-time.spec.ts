@@ -1,9 +1,11 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { test, expect, type Page } from '@playwright/test'
 import { reportedInTime, TRIES } from '../reported-in-time'
 
 // Proves the helper the staging release test leans on (e2e/staging/error-notice.spec.ts), offline and
 // against the real sign-in screen: a slow report is tried again, a broken one is never excused.
-type Answer = 'silent' | { status: number, json: object }
+type Answer = 'silent' | { status: number, json: object } | { goesTo: string }
 const STORED: Answer = { status: 200, json: { reference: 'E-ABCDEF' } }
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
 
@@ -20,7 +22,9 @@ async function brokenSignIn(page: Page, answers: Answer[]) {
     if (!url.pathname.endsWith('/report-client-error')) return route.fulfill({ status: 404, headers: CORS, json: {} })
     const answer = answers[Math.min(reports++, answers.length - 1)]
     // Silent: never answered, so the app itself gives up after its 4 s.
-    if (answer !== 'silent') await route.fulfill({ status: answer.status, headers: CORS, json: answer.json })
+    if (answer === 'silent') return
+    if ('goesTo' in answer) return route.continue({ url: answer.goesTo })
+    await route.fulfill({ status: answer.status, headers: CORS, json: answer.json })
   })
   await page.goto('/dashboard')
   await page.getByLabel('Passwort').fill('offline-only fixture password')
@@ -38,6 +42,26 @@ test('a report without an answer is tried again, and the next one counts', async
   await reportedInTime(page, screen.press)
   expect(screen.reports()).toBe(2)
   await expect(page.getByRole('alert')).toContainText('Referenz: E-ABCDEF')
+})
+
+test('an answer that starts and then stalls counts as no answer', async ({ page }) => {
+  let stalled = 0
+  const server = createServer((_request, response) => {
+    stalled++
+    response.writeHead(200, { ...CORS, 'content-type': 'application/json' })
+    response.write('{"refer')
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const goesTo = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
+    const screen = await brokenSignIn(page, [{ goesTo }, STORED])
+    await reportedInTime(page, screen.press)
+    expect(stalled).toBe(1)
+    expect(screen.reports()).toBe(2)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
 })
 
 test('a report that is never answered fails after the last try', async ({ page }) => {

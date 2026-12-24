@@ -8,12 +8,19 @@ import { expect, type Page, type Request } from '@playwright/test'
 // could not use (an error, or a 200 without a reference) is a real fault and fails at once.
 export const TRIES = 3
 
-/** The status a report was answered with; null when no answer, or only the start of one, arrived. */
-async function answerTo(report: Request): Promise<number | null> {
-  const response = await report.response()
-  if (!response) return null
-  if (response.status() !== 200) return response.status()
-  return await response.finished() === null ? 200 : null
+/**
+ * The status a report was answered with; null when no answer, or only the start of one, arrived.
+ * Asked once the screen shows its final notice, so a complete answer is already here. The wait is
+ * bounded because Playwright can wait for ever on a body the browser gave up on.
+ */
+function answerTo(report: Request): Promise<number | null> {
+  const complete = async () => {
+    const response = await report.response()
+    if (!response) return null
+    if (response.status() !== 200) return response.status()
+    return await response.finished() === null ? 200 : null
+  }
+  return Promise.race([complete(), new Promise<null>(resolve => setTimeout(() => resolve(null), 2000))])
 }
 
 /** Does `step` until the screen shows the reference of a stored report. Tested in e2e/local/reported-in-time.spec.ts. */
