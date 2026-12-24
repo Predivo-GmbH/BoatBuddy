@@ -63,6 +63,36 @@ describe('report-client-error stores a report and answers with its reference', (
     for (const row of h.rows) expect(JSON.stringify(row)).not.toMatch(/@/)
   })
 
+  it('does not ask Auth about the public key a signed-out browser sends as its bearer', async () => {
+    const h = harness()
+    const signedOut = { apikey: 'public-key', authorization: 'Bearer public-key' }
+    expect((await h.handle(request(report(), signedOut))).status).toBe(200)
+    expect((await h.handle(request(report(), { ...signedOut, 'cf-connecting-ip': '' }))).status).toBe(200)
+    expect(h.deps.userIdOf).not.toHaveBeenCalled()
+    expect(h.rows.map(r => r.user_id)).toEqual([null, null])
+    // A signed-in browser sends the same public key as apikey, and its own token as the bearer.
+    expect((await h.handle(request(report(), { apikey: 'public-key', authorization: 'Bearer member-access-token' }))).status).toBe(200)
+    expect(h.rows[2].user_id).toBe(MEMBER)
+  })
+
+  it('counts the report for everyone while the user is looked up, not after it', async () => {
+    let answerLookup!: () => void
+    const h = harness({ userIdOf: vi.fn(() => new Promise<string>(resolve => { answerLookup = () => resolve(MEMBER) })) })
+    const pending = h.handle(request(report(), { authorization: 'Bearer member-access-token' }))
+    await vi.waitFor(() => expect(vi.mocked(h.deps.bump).mock.calls.map(([key]) => key)).toContain('client-error:all'))
+    expect(h.deps.store).not.toHaveBeenCalled()
+    answerLookup()
+    expect((await pending).status).toBe(200)
+    expect(h.rows[0].user_id).toBe(MEMBER)
+  })
+
+  it('limits the caller address before Auth or the shared counter is asked', async () => {
+    const h = harness({ bump: vi.fn(async () => CALLER_LIMIT + 1) })
+    expect((await h.handle(request(report(), { authorization: 'Bearer member-access-token' }))).status).toBe(429)
+    expect(h.deps.bump).toHaveBeenCalledTimes(1)
+    expect(h.deps.userIdOf).not.toHaveBeenCalled()
+  })
+
   it('still stores the report when the user lookup fails', async () => {
     const h = harness({ userIdOf: vi.fn(async () => { throw new Error('auth down') }) })
     expect((await h.handle(request(report(), { authorization: 'Bearer member-access-token' }))).status).toBe(200)

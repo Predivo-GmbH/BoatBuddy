@@ -140,12 +140,24 @@ export function createReportHandler(deps: ReportDependencies) {
       if (ip !== null && await overLimit(`client-error:ip:${createHmac('sha256', deps.hmacKey).update(ip).digest('hex')}`, CALLER_LIMIT)) {
         return jsonResponse({ error: 'Too many reports' }, 429)
       }
-      userId = bearer ? await deps.userIdOf(bearer).catch(() => null) : null
-      // No trustworthy address: per user, and everyone signed out shares one bucket.
-      if (ip === null && await overLimit(userId !== null ? `client-error:user:${userId}` : 'client-error:anonymous', CALLER_LIMIT)) {
-        return jsonResponse({ error: 'Too many reports' }, 429)
+      // The screen waits 4 s for this answer, so nothing here waits without need (24.12.2026: a busy
+      // staging database took longer than that). A signed-out browser sends the public key as its
+      // bearer too: that is never a person, so Auth is not asked about it.
+      const signedOut = bearer === '' || bearer === req.headers.get('apikey')
+      const lookUpUser = async () => signedOut ? null : await deps.userIdOf(bearer).catch(() => null)
+      let everyoneOverLimit: boolean
+      if (ip !== null) {
+        // Neither answer needs the other, so both are asked at once.
+        [userId, everyoneOverLimit] = await Promise.all([lookUpUser(), overLimit(GLOBAL_KEY, GLOBAL_LIMIT)])
+      } else {
+        // No trustworthy address: per user, and everyone signed out shares one bucket.
+        userId = await lookUpUser()
+        if (await overLimit(userId !== null ? `client-error:user:${userId}` : 'client-error:anonymous', CALLER_LIMIT)) {
+          return jsonResponse({ error: 'Too many reports' }, 429)
+        }
+        everyoneOverLimit = await overLimit(GLOBAL_KEY, GLOBAL_LIMIT)
       }
-      if (await overLimit(GLOBAL_KEY, GLOBAL_LIMIT)) return jsonResponse({ error: 'Too many reports' }, 429)
+      if (everyoneOverLimit) return jsonResponse({ error: 'Too many reports' }, 429)
     } catch {
       // The counters live in the same database as the reports: unavailable means not stored.
       log(`${line} stored=no`)
