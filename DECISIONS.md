@@ -97,7 +97,7 @@ Technical decisions a session settled alone, with the alternatives it weighed.
   waiting staging deploy); one reusable workflow for the steps (it renames the job that the release gate and the guards
   read); more tries on the same machine (they never help); one spare machine (19.12 needed the third).
 - Why: BoatBuddy must use GitHub's own machines (SR-SUP-08), and only some of those get no answer from the web host.
-  The canonical template carries the same shape as an opt-in for a project with a nightly (project-starter,
-  `deploy-supabase-staged.yml.template`), so the two do not drift apart.
+  The canonical template (project-starter, `deploy-supabase-staged.yml.template`) gets the same jobs on its own staging
+  tests, which run on a push there (Predivo-GmbH/project-starter#19). It has no nightly run of its own.
 - Not covered: the staging deploy and the production release. Their upload jobs still go red on such a machine and need
   a re-run by hand (pull request 64).
